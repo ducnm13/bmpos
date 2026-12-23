@@ -2955,7 +2955,7 @@ export default function CashierPage({ onChangeServer }) {
 						<IconPin size={14} /> {settings.branchName || settings.shopName}
 					</span>
 					<span className="footer-sep" />
-					<span className="footer-version">Phiên bản v2.1.3</span>
+					<span className="footer-version">Phiên bản v2.1.4</span>
 
 					{/* <span className="footer-sep" /> */}
 					{/* <button
