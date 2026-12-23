@@ -1,0 +1,22 @@
+node_modules/
+dist/
+*.log
+.DS_Store
+.env
+.env.local
+.tunnel
+.history/
+
+# Dữ liệu hóa đơn phát sinh (giữ thư mục trống)
+backend/data/*
+!backend/data/.gitkeep
+
+build-apk.cmd
+build-apk.ps1
+start-tunnel.cmd
+start-tunnel.ps1
+start.bat
+stop-tunnel.cmd
+stop-tunnel.ps1
+release/
+release-test/

@@ -1,0 +1,11 @@
+{
+  "appId": "vn.baominhlegacy.pos",
+  "appName": "Bảo Minh POS",
+  "webDir": "dist",
+  "backgroundColor": "#014A81",
+  "android": {
+    "backgroundColor": "#014A81",
+    "allowMixedContent": false,
+    "zoomEnabled": false
+  }
+}

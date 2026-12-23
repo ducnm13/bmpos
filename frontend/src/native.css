@@ -1,0 +1,517 @@
+/* ================================================================
+   ANDROID (Capacitor) — bố cục riêng cho app trên tablet / giả lập
+   Chỉ áp dụng khi <html> có class .is-native (gắn trong main.jsx).
+   Mục tiêu: giữ quầy thu ngân 2 cột và header 1 hàng như bản web
+   ngay cả khi WebView có bề rộng CSS nhỏ (LDPlayer 853x475, tablet 960...).
+   ================================================================ */
+
+@media (max-width: 900px) {
+  html.is-native .cashier-shell {
+    height: 100vh;
+    height: 100dvh;
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  html.is-native .cashier-header {
+    display: grid;
+    grid-template-columns: minmax(0, 59fr) minmax(0, 41fr);
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 8px;
+    height: auto;
+    min-height: calc(54px + env(safe-area-inset-top, 0px));
+    padding: env(safe-area-inset-top, 0px) 8px 0;
+  }
+
+  html.is-native .cashier-header .header-left {
+    order: 0;
+    flex: initial;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 6px;
+    height: 100%;
+    min-width: 0;
+  }
+
+  html.is-native .cashier-header .cashier-tabs {
+    order: 0;
+    flex: 0 0 auto;
+    align-self: stretch;
+    align-items: flex-end;
+    height: auto;
+    max-width: none;
+    padding-top: 8px;
+    gap: 2px;
+    overflow: visible;
+  }
+
+  html.is-native .cashier-header .cashier-tab {
+    height: 38px;
+    padding: 0 9px;
+    gap: 4px;
+    border-radius: 8px 8px 0 0;
+    font-size: 11.5px;
+  }
+
+  html.is-native .cashier-header .cashier-tab svg {
+    display: none;
+  }
+
+  html.is-native .cashier-header .header-search {
+    order: 0;
+    flex: 1 1 0;
+    min-width: 0;
+    max-width: none;
+    height: 34px;
+    margin-left: 0;
+    padding: 0 10px;
+    gap: 6px;
+  }
+
+  html.is-native .cashier-header .header-search input {
+    min-width: 0;
+    font-size: 12px;
+  }
+
+  html.is-native .cashier-header .header-quick {
+    display: none;
+  }
+
+  html.is-native .cashier-header .header-right {
+    order: 0;
+    flex: initial;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 4px;
+    width: auto;
+    height: 100%;
+    min-width: 0;
+  }
+
+  html.is-native .cashier-header .header-order {
+    flex: 0 1 auto;
+    gap: 4px;
+    min-width: 0;
+  }
+
+  html.is-native .cashier-header .header-order h2 {
+    max-width: 82px;
+    font-size: 12.5px;
+  }
+
+  html.is-native .cashier-header .cart-table-close {
+    width: 18px;
+    height: 18px;
+  }
+
+  html.is-native .cashier-header .cart-add-btn {
+    width: 30px;
+    height: 30px;
+  }
+
+  html.is-native .cashier-header .header-actions {
+    flex-shrink: 0;
+    gap: 2px;
+    margin-left: auto;
+  }
+
+  html.is-native .cashier-header .source-chip {
+    display: inline-flex;
+    padding: 4px 7px;
+    gap: 4px;
+    font-size: 9px;
+    letter-spacing: 0.2px;
+  }
+
+  html.is-native .cashier-header .printer-status-badge {
+    width: 29px;
+    height: 29px;
+    border-radius: 8px;
+  }
+
+  html.is-native .cashier-header .corner-menu-btn {
+    width: 34px;
+    height: 34px;
+    padding: 0;
+    border-radius: 10px;
+  }
+
+  html.is-native .cashier-header .corner-menu-btn span {
+    display: none;
+  }
+
+  html.is-native .pos-menu-panel {
+    top: calc(52px + env(safe-area-inset-top, 0px));
+  }
+
+  html.is-native .cashier-header .icon-btn {
+    width: 31px;
+    height: 31px;
+  }
+
+  html.is-native .cashier-header .admin-link {
+    gap: 4px;
+    padding: 6px 7px;
+    font-size: 11.5px;
+  }
+
+  html.is-native .cashier-header .admin-link span {
+    display: inline;
+  }
+
+  /* Giữ 2 cột thực đơn | đơn hàng giống bản web */
+  html.is-native .cashier-main {
+    grid-template-columns: minmax(0, 59fr) minmax(0, 41fr);
+    gap: 8px;
+    padding: 0 8px 6px;
+    overflow: hidden;
+  }
+
+  html.is-native .catalog-panel {
+    gap: 0;
+    min-height: 0;
+    padding: 8px 8px 0;
+  }
+
+  html.is-native .catalog-panel .catalog-toolbar {
+    gap: 6px;
+    padding-bottom: 6px;
+  }
+
+  html.is-native .category-tree {
+    gap: 5px;
+  }
+
+  html.is-native .category-chip {
+    padding: 6px 10px;
+    font-size: 11px;
+  }
+
+  html.is-native .category-sub {
+    padding: 4px 10px;
+    font-size: 10.5px;
+  }
+
+  html.is-native .catalog-round-btn {
+    width: 30px;
+    height: 30px;
+  }
+
+  html.is-native .product-scroll {
+    overflow-y: auto;
+    padding: 2px 2px 4px 0;
+  }
+
+  html.is-native .product-grid {
+    grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
+    gap: 7px;
+  }
+
+  html.is-native .product-grid.is-compact {
+    grid-template-columns: repeat(auto-fill, minmax(92px, 1fr));
+    gap: 6px;
+  }
+
+  html.is-native .product-name {
+    min-height: 0;
+    font-size: 11.5px;
+  }
+
+  html.is-native .price-tag {
+    bottom: 4px;
+    padding: 1px 6px;
+    font-size: 10.5px;
+  }
+
+  html.is-native .catalog-footer {
+    padding: 5px 2px 6px;
+  }
+
+  html.is-native .catalog-help-btn {
+    font-size: 10.5px;
+  }
+
+  html.is-native .table-picker-panel .table-grid {
+    grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
+  }
+
+  html.is-native .table-picker-panel .table-tile {
+    min-height: 104px;
+    padding: 10px 8px;
+  }
+
+  html.is-native .table-picker-panel .table-grid-quick .table-tile {
+    min-height: 118px;
+  }
+
+  /* Cột đơn hàng bên phải gọn lại để vừa ~340px */
+  html.is-native .cart-panel {
+    min-height: 0;
+  }
+
+  html.is-native .cart-customer-row {
+    gap: 6px;
+    padding: 8px 8px 8px 10px;
+  }
+
+  html.is-native .cart-kind-chip {
+    height: 30px;
+    padding: 0 9px;
+    font-size: 11px;
+  }
+
+  html.is-native .cart-customer-search {
+    height: 30px;
+    padding: 0 8px;
+    gap: 5px;
+  }
+
+  html.is-native .cart-customer-search input {
+    font-size: 11px;
+  }
+
+  html.is-native .cart-items {
+    max-height: none;
+    padding: 6px 10px;
+  }
+
+  html.is-native .cart-item {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
+    padding: 8px 2px;
+  }
+
+  html.is-native .cart-item-actions {
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  html.is-native .cart-empty {
+    min-height: 0;
+    gap: 2px;
+    padding: 10px 12px;
+  }
+
+  html.is-native .empty-cart-icon {
+    margin-bottom: 2px;
+  }
+
+  html.is-native .empty-cart-icon svg {
+    width: 44px;
+    height: 44px;
+  }
+
+  html.is-native .cart-empty strong {
+    font-size: 13px;
+  }
+
+  html.is-native .cart-empty p {
+    font-size: 11.5px;
+  }
+
+  html.is-native .cart-checkout {
+    position: static;
+    padding: 6px 10px 8px;
+  }
+
+  html.is-native .cart-summary-lite {
+    padding-bottom: 4px;
+  }
+
+  html.is-native .cart-shop-pill {
+    display: none;
+  }
+
+  html.is-native .cart-totalbar {
+    padding-bottom: 8px;
+  }
+
+  html.is-native .cart-actions {
+    grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+    gap: 8px;
+  }
+
+  html.is-native .btn-kitchen,
+  html.is-native .btn-pay {
+    height: 46px;
+    padding: 0 8px;
+    border-radius: 10px;
+    font-size: 13px;
+    gap: 6px;
+  }
+
+  html.is-native .cashier-footer {
+    height: 26px;
+    gap: 8px;
+    padding: 0 8px;
+    font-size: 10.5px;
+  }
+}
+
+/* Hộp thanh toán trên APK màn ngang 701–900px: giữ 2 cột như bản web
+   (đơn hàng bên trái, chi tiết + phương thức thanh toán bên phải). */
+@media (min-width: 701px) and (max-width: 900px) {
+  html.is-native .payment-overlay {
+    place-items: stretch;
+  }
+
+  html.is-native .payment-modal {
+    display: grid;
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr);
+    grid-template-rows: minmax(0, 1fr);
+    width: 100vw;
+    height: 100vh;
+    height: 100dvh;
+    overflow: hidden;
+    border-radius: 0;
+  }
+
+  html.is-native .payment-order {
+    max-height: none;
+    overflow: hidden;
+    border-right: 1px solid #eef0f3;
+    border-bottom: none;
+  }
+
+  html.is-native .payment-lines-wrap {
+    overflow-y: auto;
+  }
+
+  html.is-native .payment-controls {
+    overflow: hidden;
+  }
+
+  html.is-native .payment-controls-scroll {
+    overflow-y: auto;
+  }
+
+  html.is-native .payment-foot {
+    position: static;
+  }
+
+  html.is-native .payment-order-head,
+  html.is-native .payment-controls-head {
+    padding: 12px 16px;
+  }
+
+  html.is-native .payment-customer-row {
+    padding: 9px 16px;
+  }
+
+  html.is-native .payment-lines-wrap {
+    padding: 0 14px;
+  }
+
+  html.is-native .payment-controls-scroll {
+    padding: 10px 16px 12px;
+  }
+
+  html.is-native .payment-order-foot {
+    padding: 10px 16px;
+  }
+
+  html.is-native .payment-foot {
+    padding: 10px 16px 12px;
+  }
+}
+
+/* Header quản trị trên APK có thêm nút "Máy in" nên cần xuống 2 hàng
+   sớm hơn bản web: giữ 1 hàng từ 1681px trở lên (bản web: 1421px). */
+@media (min-width: 1321px) and (max-width: 1680px) {
+  html.is-native .admin-header {
+    flex-wrap: wrap;
+    justify-content: flex-start;
+    align-items: center;
+    gap: 8px 10px;
+    height: auto;
+    min-height: calc(62px + env(safe-area-inset-top, 0px));
+    padding: calc(8px + env(safe-area-inset-top, 0px)) 14px 8px;
+  }
+
+  html.is-native .admin-brand {
+    flex: 0 1 auto;
+    min-width: 0;
+  }
+
+  html.is-native .admin-brand strong {
+    max-width: 220px;
+  }
+
+  html.is-native .admin-header-actions {
+    flex: 1 1 100%;
+    flex-wrap: wrap;
+    justify-content: flex-start;
+    gap: 6px;
+    min-width: 0;
+  }
+
+  html.is-native .admin-header-actions .live-pill {
+    flex: 0 0 auto;
+    justify-content: flex-start;
+  }
+
+  html.is-native .admin-side {
+    top: calc(116px + env(safe-area-inset-top, 0px));
+    max-height: calc(100dvh - 136px - env(safe-area-inset-top, 0px));
+  }
+}
+
+/* Điện thoại / giả lập đặt độ phân giải thấp (bề rộng CSS <= 700px) */
+@media (max-width: 700px) {
+  html.is-native .cashier-header .cashier-tab:nth-child(3),
+  html.is-native .cashier-header .cashier-tab:nth-child(4) {
+    display: none;
+  }
+
+  html.is-native .cashier-header .cashier-tab {
+    padding: 0 8px;
+    font-size: 11px;
+  }
+
+  html.is-native .cashier-header .header-order h2 {
+    max-width: 58px;
+    font-size: 12px;
+  }
+
+  html.is-native .cashier-header .admin-link {
+    padding: 6px 5px;
+  }
+
+  html.is-native .cashier-header .admin-link span {
+    display: none;
+  }
+
+  html.is-native .product-grid {
+    grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+  }
+
+  html.is-native .cart-kind-chip {
+    padding: 0 7px;
+    font-size: 10.5px;
+  }
+
+  html.is-native .cart-actions {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+  }
+
+  html.is-native .btn-kitchen,
+  html.is-native .btn-pay {
+    padding: 0 6px;
+    font-size: 12px;
+    gap: 4px;
+  }
+
+  html.is-native .btn-kitchen svg,
+  html.is-native .btn-pay svg {
+    display: none;
+  }
+
+  html.is-native .cart-total strong {
+    font-size: 16px;
+  }
+
+  html.is-native .cart-total-label {
+    font-size: 11.5px;
+  }
+}
