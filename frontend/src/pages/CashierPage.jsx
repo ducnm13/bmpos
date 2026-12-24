@@ -31,6 +31,7 @@ import {
 	buildVietQrUrl,
 	vietQrReady,
 } from "../utils/vietqr.js";
+import { printInBrowser } from "../utils/browserPrint.js";
 import { getServerUrl, isNativePlatform } from "../utils/native.js";
 import { showCustomerDisplay } from "../utils/customerDisplay.js";
 import { kiotvietSyncInfo } from "../utils/kiotvietSync.js";
@@ -1895,7 +1896,7 @@ export default function CashierPage({ onChangeServer }) {
 					return;
 				}
 				try {
-					window.print();
+					printInBrowser();
 				} catch (_error) {
 					/* printing can be blocked by the browser */
 				}
@@ -2993,7 +2994,7 @@ export default function CashierPage({ onChangeServer }) {
 						<IconPin size={14} /> {settings.branchName || settings.shopName}
 					</span>
 					<span className="footer-sep" />
-					<span className="footer-version">Phiên bản v2.1.10</span>
+					<span className="footer-version">Phiên bản v2.1.11</span>
 
 					{/* <span className="footer-sep" /> */}
 					{/* <button

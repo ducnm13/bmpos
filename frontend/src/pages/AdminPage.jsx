@@ -30,6 +30,7 @@ import AdminUsers from "../components/AdminUsers.jsx";
 import AdminPermissions from "../components/AdminPermissions.jsx";
 import InvoiceDetail from "../components/InvoiceDetail.jsx";
 import PrinterSettings from "../components/PrinterSettings.jsx";
+import { printInBrowser } from "../utils/browserPrint.js";
 import { isNativePlatform } from "../utils/native.js";
 import { kiotvietSyncInfo } from "../utils/kiotvietSync.js";
 import {
@@ -859,7 +860,7 @@ export default function AdminPage({ view = "overview" }) {
 					return;
 				}
 				try {
-					window.print();
+					printInBrowser();
 				} catch (_error) {
 					/* browser may block printing */
 				}

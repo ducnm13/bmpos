@@ -5670,8 +5670,8 @@ input[type='number'] {
 
 @media print {
   @page {
-    size: 80mm auto;
-    margin: 4mm;
+    size: 80mm 280mm;
+    margin: 0;
   }
 
   html,

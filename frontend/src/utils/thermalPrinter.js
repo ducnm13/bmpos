@@ -10,13 +10,20 @@ const PRINT_STYLE_ID = 'bm-thermal-capture-style';
 /** 80mm thermal paper @ 203 dpi → 576 printable dots (72mm). */
 export const PRINT_WIDTH_DOTS = 576;
 export const RASTER_MAX_ROWS_PER_BAND = 128;
-/** Lề trên/dưới (mm) của mỗi liên in; đẩy thêm 3 dòng trước khi cắt. */
+/** Lề trên/dưới (mm) của mỗi liên in; đẩy thêm 6 dòng trước khi cắt. */
 export const RECEIPT_TOP_MARGIN_MM = 7;
 export const RECEIPT_BOTTOM_MARGIN_MM = 20;
 const RECEIPT_FEED_LINES = 6;
 // Lề trên 7mm + lề trái/phải 2mm để chữ không dính mép giấy; lề dưới 20mm + 6 dòng đẩy giấy trước dao cắt
 // để báo cáo cuối ngày / hóa đơn dài không bị dao cắt vào phần cuối.
 const RECEIPT_CAPTURE_PADDING = `${RECEIPT_TOP_MARGIN_MM}mm 2mm ${RECEIPT_BOTTOM_MARGIN_MM}mm`;
+// Báo cáo cuối ngày: chụp dư phía dưới phòng khi bản clone html2canvas cao hơn
+// lúc đo (font/line-wrap khác trên WebView), rồi cắt canvas về đúng đáy nội dung
+// + lề dưới 20mm để không mất các dòng cuối (Hủy đơn / Giá trị hủy).
+const EOD_CAPTURE_EXTRA_MM = 60;
+const RECEIPT_BOTTOM_PAD_DOTS = Math.round(
+	(RECEIPT_BOTTOM_MARGIN_MM * PRINT_WIDTH_DOTS) / 72,
+);
 // Tránh chờ font mạng quá lâu và chỉ chờ một lần cho các lần in sau.
 let fontsWaitPromise = null;
 const imageDataUrlCache = new Map();
@@ -509,13 +516,73 @@ export async function captureElement(el) {
 		restoreImages = await prepareImages(el);
 		await nextPaint();
 		const rect = el.getBoundingClientRect();
-		return await html2canvasToPrintCanvas(el, rect.width, rect.height);
+		const guardTail = el.classList.contains('eod-receipt');
+		const extraCssPx = guardTail
+			? (EOD_CAPTURE_EXTRA_MM * 96) / 25.4
+			: 0;
+		const canvas = await html2canvasToPrintCanvas(
+			el,
+			rect.width,
+			rect.height + extraCssPx,
+		);
+		return guardTail ? trimCanvasToReceiptEnd(canvas) : canvas;
 	} finally {
 		restoreImages();
 		if (previousStyle === null) el.removeAttribute('style');
 		else el.setAttribute('style', previousStyle);
 		if (!hadClass) el.classList.remove('thermal-capture');
 	}
+}
+
+/** Cắt phần trắng dư phía dưới, chừa đúng lề dưới 20mm sau dòng mực cuối. */
+function trimCanvasToReceiptEnd(canvas) {
+	const width = canvas.width;
+	const height = canvas.height;
+	const ctx = canvas.getContext('2d', { willReadFrequently: true });
+	let data;
+	try {
+		data = ctx.getImageData(0, 0, width, height).data;
+	} catch (_error) {
+		return canvas;
+	}
+	let lastInkY = -1;
+	for (let y = height - 1; y >= 0 && lastInkY < 0; y--) {
+		const rowOffset = y * width * 4;
+		for (let x = 0; x < width; x++) {
+			const i = rowOffset + x * 4;
+			if (data[i + 3] < 128) continue;
+			const luminance =
+				0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
+			if (luminance < 176) {
+				lastInkY = y;
+				break;
+			}
+		}
+	}
+	if (lastInkY < 0) return canvas;
+	const keepHeight = Math.min(
+		height,
+		lastInkY + 1 + RECEIPT_BOTTOM_PAD_DOTS,
+	);
+	if (height - keepHeight < 4) return canvas;
+	const trimmed = document.createElement('canvas');
+	trimmed.width = width;
+	trimmed.height = keepHeight;
+	const trimmedCtx = trimmed.getContext('2d');
+	trimmedCtx.fillStyle = '#ffffff';
+	trimmedCtx.fillRect(0, 0, width, keepHeight);
+	trimmedCtx.drawImage(
+		canvas,
+		0,
+		0,
+		width,
+		keepHeight,
+		0,
+		0,
+		width,
+		keepHeight,
+	);
+	return trimmed;
 }
 
 /**
