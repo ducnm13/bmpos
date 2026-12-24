@@ -55,6 +55,7 @@ export const CUSTOM_TEMPLATE_TOKEN_GROUPS = [
 			'customerThanks',
 			'shopSubtitle',
 			'shopNote',
+			'kitchenNote',
 			'note',
 			'footer',
 		],
@@ -98,6 +99,7 @@ export const CUSTOM_TEMPLATE_TOKEN_LABELS = {
 	customerThanks: 'Lời cảm ơn',
 	shopSubtitle: 'Dòng phụ liên quầy',
 	shopNote: 'Ghi chú nội bộ',
+	kitchenNote: 'Ghi chú cho bếp',
 	note: 'Ghi chú đơn',
 	footer: 'Chân trang + giờ in',
 	shopQr: 'Khối QR Shopee (ảnh + chữ)',
@@ -193,6 +195,96 @@ ${tokenChip('shopQr')}
 `.trim(),
 	},
 ];
+
+/**
+ * Editable HTML version of the default (standard) K80 receipt for one copy.
+ * Used as the starting content in the WYSIWYG/Source editor when a copy has no
+ * custom template yet, so the default bill can be edited directly in the UI.
+ */
+export function getDefaultCustomTemplateHtml(copy = 'customer', template = {}) {
+	const tpl = normalizeReceiptTemplate(template);
+	if (copy === 'kitchen') {
+		return `
+<div style="text-align:center;font-size:18px;font-weight:700;letter-spacing:.5px">${tokenChip('shopName')}</div>
+<div style="text-align:center;font-size:16px;font-weight:700;margin:6px 0 2px">${tokenChip('title')}</div>
+<div style="text-align:center;font-size:10px;margin-bottom:6px">${tokenChip('copyLabel')}</div>
+<table style="width:100%;border-collapse:collapse;font-size:11px;border-top:1px dashed #111;border-bottom:1px dashed #111">
+  <tbody>
+    <tr><td style="padding:3px 0">Số đơn: <b>${tokenChip('code')}</b></td><td style="padding:3px 0;text-align:right">Bàn / thẻ: <b>${tokenChip('tableName')}</b></td></tr>
+    <tr><td style="padding:0 0 3px">Thời gian: ${tokenChip('time')}</td><td style="padding:0 0 3px;text-align:right">Thu ngân: ${tokenChip('cashier')}</td></tr>
+  </tbody>
+</table>
+<div style="margin-top:6px;font-size:12px">${tokenChip('itemsList')}</div>
+<div style="margin-top:6px;font-size:10px;color:#333">${tokenChip('kitchenNote')}</div>
+<div style="text-align:center;font-size:9px;color:#555;margin-top:8px;border-top:1px dashed #bbb;padding-top:4px">${tokenChip('footer')}</div>
+`.trim();
+	}
+	if (copy === 'shop') {
+		return `
+<div style="text-align:center">
+  <div style="font-size:20px;font-weight:700;letter-spacing:.5px">${tokenChip('shopName')}</div>
+  <div style="font-size:10px;margin-top:3px">ĐC: ${tokenChip('shopAddress')}</div>
+  <div style="font-size:10px">ĐT: ${tokenChip('shopPhone')}</div>
+</div>
+<div style="margin:8px 0 6px;padding:6px 0;border-top:1px dashed #111;border-bottom:1px dashed #111;text-align:center">
+  <div style="font-size:17px;font-weight:700;letter-spacing:.5px">${tokenChip('title')}</div>
+  <div style="font-size:10px;margin-top:2px">${tokenChip('copyLabel')} · ${tokenChip('shopSubtitle')}</div>
+</div>
+<table style="width:100%;border-collapse:collapse;font-size:11px">
+  <tbody>
+    <tr><td style="padding:1px 0">Số HĐ: <b>${tokenChip('code')}</b></td><td style="text-align:right;padding:1px 0">Bàn / thẻ: <b>${tokenChip('tableName')}</b></td></tr>
+    <tr><td style="padding:1px 0">Thời gian: ${tokenChip('time')}</td><td style="text-align:right;padding:1px 0">Thu ngân: ${tokenChip('cashier')}</td></tr>
+    <tr><td style="padding:1px 0" colspan="2">Hình thức: ${tokenChip('paymentMethod')} · Mã KiotViet: ${tokenChip('kiotvietCode')}</td></tr>
+  </tbody>
+</table>
+<div style="margin-top:6px">${tokenChip('itemsTable')}</div>
+<table style="width:100%;border-collapse:collapse;font-size:11.5px;margin-top:6px">
+  <tbody>
+    <tr><td style="padding:2px 0">Tổng tiền hàng (${tokenChip('itemsCount')})</td><td style="text-align:right;padding:2px 0"><b>${tokenChip('goodsTotal')}</b></td></tr>
+    <tr><td style="padding:2px 0">Khuyến mãi (${tokenChip('promoCode')})</td><td style="text-align:right;padding:2px 0"><b>-${tokenChip('promoDiscount')}</b></td></tr>
+    <tr><td style="padding:6px 0 2px;border-top:1px solid #111;font-size:15px;font-weight:700">KHÁCH THANH TOÁN</td><td style="text-align:right;padding:6px 0 2px;border-top:1px solid #111;font-size:15px;font-weight:700">${tokenChip('total')}</td></tr>
+    <tr><td style="padding:2px 0">Phí đối tác</td><td style="text-align:right;padding:2px 0"><b>${tokenChip('partnerShare')}</b></td></tr>
+    <tr><td style="padding:2px 0">Doanh thu gốc quán</td><td style="text-align:right;padding:2px 0">${tokenChip('baseAfterDiscount')}</td></tr>
+  </tbody>
+</table>
+<div style="font-size:9.5px;color:#333;margin-top:6px">${tokenChip('shopNote')}</div>
+${tokenChip('shopQr')}
+<div style="text-align:center;font-size:8.5px;color:#555;border-top:1px dashed #bbb;margin-top:7px;padding-top:5px">${tokenChip('footer')}</div>
+`.trim();
+	}
+	return `
+<div style="text-align:center">
+  <div style="font-size:20px;font-weight:700;letter-spacing:.5px">${tokenChip('shopName')}</div>
+  <div style="font-size:10px;margin-top:3px">ĐC: ${tokenChip('shopAddress')}</div>
+  <div style="font-size:10px">ĐT: ${tokenChip('shopPhone')}</div>
+</div>
+<div style="margin:8px 0 6px;padding:6px 0;border-top:1px dashed #111;border-bottom:1px dashed #111;text-align:center">
+  <div style="font-size:17px;font-weight:700;letter-spacing:.5px">${tokenChip('title')}</div>
+  <div style="font-size:10px;margin-top:2px">${tokenChip('copyLabel')}</div>
+</div>
+<table style="width:100%;border-collapse:collapse;font-size:11px">
+  <tbody>
+    <tr><td style="padding:1px 0">Số HĐ: <b>${tokenChip('code')}</b></td><td style="text-align:right;padding:1px 0">Bàn / thẻ: <b>${tokenChip('tableName')}</b></td></tr>
+    <tr><td style="padding:1px 0">Thời gian: ${tokenChip('time')}</td><td style="text-align:right;padding:1px 0">Thu ngân: ${tokenChip('cashier')}</td></tr>
+    <tr><td style="padding:1px 0" colspan="2">Hình thức: ${tokenChip('paymentMethod')} · Mã KiotViet: ${tokenChip('kiotvietCode')}</td></tr>
+  </tbody>
+</table>
+<div style="margin-top:6px">${tokenChip('itemsTable')}</div>
+<table style="width:100%;border-collapse:collapse;font-size:11.5px;margin-top:6px">
+  <tbody>
+    <tr><td style="padding:2px 0">Tổng tiền hàng (${tokenChip('itemsCount')})</td><td style="text-align:right;padding:2px 0"><b>${tokenChip('goodsTotal')}</b></td></tr>
+    <tr><td style="padding:2px 0">Chiết khấu tay</td><td style="text-align:right;padding:2px 0"><b>${tokenChip('customerDiscount')}</b></td></tr>
+    <tr><td style="padding:2px 0">Khuyến mãi (${tokenChip('promoCode')})</td><td style="text-align:right;padding:2px 0"><b>${tokenChip('promoDiscount')}</b></td></tr>
+    <tr><td style="padding:6px 0 2px;border-top:1px solid #111;font-size:15px;font-weight:700">TỔNG CỘNG</td><td style="text-align:right;padding:6px 0 2px;border-top:1px solid #111;font-size:15px;font-weight:700">${tokenChip('total')}</td></tr>
+    <tr><td style="padding:2px 0">Khách đưa / Tiền thối</td><td style="text-align:right;padding:2px 0">${tokenChip('cashReceived')} / ${tokenChip('changeDue')}</td></tr>
+  </tbody>
+</table>
+<div style="text-align:center;font-size:11px;font-weight:700;margin-top:9px">${tokenChip('customerThanks')}</div>
+<div style="text-align:center;font-size:9.5px;color:#333;margin-top:4px">${tokenChip('customerNote')}</div>
+${tokenChip('shopQr')}
+<div style="text-align:center;font-size:8.5px;color:#555;border-top:1px dashed #bbb;margin-top:7px;padding-top:5px">${tokenChip('footer')}</div>
+`.trim();
+}
 
 const DISALLOWED_TAGS = new Set([
 	'SCRIPT',
@@ -785,6 +877,7 @@ function buildTokenValues(template, invoice, copy) {
 		customerThanks: tpl.customerThanks,
 		shopSubtitle: tpl.shopSubtitle,
 		shopNote: tpl.shopNote,
+		kitchenNote: tpl.kitchenNote,
 		note: invoice.note || '',
 		footer: `${tpl.footerText ? `${tpl.footerText} · ` : ''}In lúc ${printTime}`,
 	};

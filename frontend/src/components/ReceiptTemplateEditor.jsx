@@ -14,6 +14,7 @@ import {
   CUSTOM_TEMPLATE_TOKEN_LABELS,
   customHtmlFieldForCopy,
   formatCustomTemplateHtml,
+  getDefaultCustomTemplateHtml,
   sanitizeCustomTemplateHtml
 } from '../utils/receiptCustomTemplate.js';
 
@@ -229,11 +230,16 @@ export default function ReceiptTemplateEditor({
   }, [open, template]);
 
   // Khi mở tab mẫu HTML tùy chỉnh / đổi liên / quay lại chế độ soạn thảo: nạp HTML của liên vào editor.
+  // Nếu liên chưa có mẫu riêng, nạp sẵn bản HTML của mẫu mặc định để sửa trực tiếp trên giao diện.
   useEffect(() => {
     if (!open || mode !== 'custom' || sourceMode) return;
     const el = editorRef.current;
     if (!el) return;
-    const html = draft[copyField(tab)] || '';
+    const field = copyField(tab);
+    const savedHtml = String(draft[field] || '');
+    const html = savedHtml.trim()
+      ? savedHtml
+      : getDefaultCustomTemplateHtml(tab, draft);
     if (el.innerHTML !== html) {
       el.innerHTML = html;
     }
@@ -445,8 +451,11 @@ export default function ReceiptTemplateEditor({
       return;
     }
     savedRangeRef.current = null;
-    setDraft((previous) => ({ ...previous, [field]: '' }));
-    if (editorRef.current) editorRef.current.innerHTML = '';
+    const nextDraft = { ...draft, [field]: '' };
+    setDraft(nextDraft);
+    if (editorRef.current) {
+      editorRef.current.innerHTML = getDefaultCustomTemplateHtml(tab, nextDraft);
+    }
   }, [draft, tab]);
 
   const toggleSource = useCallback(() => {
@@ -455,20 +464,20 @@ export default function ReceiptTemplateEditor({
       return;
     }
     const field = copyField(tab);
-    const raw =
-      editorRef.current && mode === 'custom'
-        ? editorRef.current.innerHTML
-        : draft[field] || '';
-    const formatted = formatCustomTemplateHtml(raw);
-    if (formatted !== (draft[field] || '')) {
-      setDraft((previous) => ({ ...previous, [field]: formatted }));
+    const current = String(draft[field] || '');
+    if (current.trim()) {
+      const formatted = formatCustomTemplateHtml(current);
+      if (formatted !== current) {
+        setDraft((previous) => ({ ...previous, [field]: formatted }));
+      }
     }
     setSourceMode(true);
-  }, [sourceMode, tab, mode, draft]);
+  }, [sourceMode, tab, draft]);
 
   const formatSource = useCallback(() => {
     const field = copyField(tab);
-    const raw = draft[field] || '';
+    const raw = String(draft[field] || '');
+    if (!raw.trim()) return;
     const formatted = formatCustomTemplateHtml(raw);
     if (formatted !== raw) {
       setDraft((previous) => ({ ...previous, [field]: formatted }));
@@ -476,6 +485,18 @@ export default function ReceiptTemplateEditor({
   }, [draft, tab]);
 
   if (!open) return null;
+
+  const activeCopyField = copyField(tab);
+  const activeDraftHtml = String(draft[activeCopyField] || '');
+  const hasActiveCustom = Boolean(activeDraftHtml.trim());
+  const defaultSeedHtml = hasActiveCustom
+    ? ''
+    : getDefaultCustomTemplateHtml(tab, draft);
+  const sourceValue = hasActiveCustom
+    ? activeDraftHtml
+    : sourceMode
+      ? formatCustomTemplateHtml(defaultSeedHtml)
+      : '';
 
   const updateField = (field, value) => {
     setDraft((previous) => ({ ...previous, [field]: value }));
@@ -528,7 +549,9 @@ export default function ReceiptTemplateEditor({
     setDraft(defaults);
     setSourceMode(false);
     savedRangeRef.current = null;
-    if (editorRef.current) editorRef.current.innerHTML = '';
+    if (editorRef.current) {
+      editorRef.current.innerHTML = getDefaultCustomTemplateHtml(tab, defaults);
+    }
   };
 
   const handleClose = () => {
@@ -842,8 +865,10 @@ export default function ReceiptTemplateEditor({
                   ))}
                 </div>
                 <p className="tpl-copy-hint">
-                  Đang sửa: <strong>{copyLabel(tab)}</strong>. Mỗi liên có HTML riêng;
-                  liên để trống sẽ dùng mẫu K80 tiêu chuẩn.
+                  Đang sửa: <strong>{copyLabel(tab)}</strong>.{' '}
+                  {hasActiveCustom
+                    ? 'Mẫu riêng của liên này được lưu độc lập.'
+                    : 'Đang hiển thị mẫu mặc định — sửa trực tiếp trên giao diện rồi bấm Lưu mẫu in để tạo mẫu riêng.'}
                 </p>
               </div>
 
@@ -871,7 +896,7 @@ export default function ReceiptTemplateEditor({
                   type="button"
                   className="btn btn-ghost btn-sm tpl-clear-custom"
                   onClick={clearCustom}
-                  disabled={!String(draft[copyField(tab)] || '').trim() || saving}
+                  disabled={!hasActiveCustom || saving}
                 >
                   Xóa mẫu liên này
                 </button>
@@ -1018,12 +1043,10 @@ export default function ReceiptTemplateEditor({
                       ))}
                     </select>
                   </label>
-                  <span
-                    className={`tpl-rte-status ${String(draft[copyField(tab)] || '').trim() ? 'is-on' : ''}`}
-                  >
-                    {String(draft[copyField(tab)] || '').trim()
+                  <span className={`tpl-rte-status ${hasActiveCustom ? 'is-on' : ''}`}>
+                    {hasActiveCustom
                       ? `Đang dùng mẫu tùy chỉnh cho ${copyLabel(tab).toLowerCase()}`
-                      : `Chưa có mẫu tùy chỉnh cho ${copyLabel(tab).toLowerCase()} — dùng mẫu K80 tiêu chuẩn`}
+                      : `Mẫu mặc định (${copyLabel(tab).toLowerCase()}) — sửa trực tiếp để tạo mẫu riêng`}
                   </span>
                 </div>
               </div>
@@ -1031,13 +1054,13 @@ export default function ReceiptTemplateEditor({
               {sourceMode ? (
                 <textarea
                   className="tpl-rte-source"
-                  value={draft[copyField(tab)] || ''}
+                  value={sourceValue}
                   maxLength={RECEIPT_TEXT_LIMITS.customHtml}
                   spellCheck={false}
                   autoCapitalize="off"
                   autoCorrect="off"
                   aria-label={`Mã HTML mẫu ${copyLabel(tab).toLowerCase()}`}
-                  onChange={(event) => updateField(copyField(tab), event.target.value)}
+                  onChange={(event) => updateField(activeCopyField, event.target.value)}
                 />
               ) : (
                 <div
@@ -1143,10 +1166,11 @@ export default function ReceiptTemplateEditor({
               </section>
 
               <p className="tpl-rte-hint">
-                Chọn liên cần sửa ở trên, chọn mẫu gợi ý rồi sửa trực tiếp hoặc bấm
-                Source để chỉnh HTML (tự động xuống dòng / thụt lề, bấm Format để
-                định dạng lại). Trường động tự điền theo hóa đơn thật; để trống một
-                liên để dùng mẫu K80 tiêu chuẩn cho liên đó.
+                Chọn liên cần sửa ở trên; liên chưa có mẫu riêng sẽ hiện sẵn mẫu mặc định
+                để sửa trực tiếp. Có thể chọn mẫu gợi ý, sửa rich-text hoặc bấm Source để
+                chỉnh HTML (tự động xuống dòng / thụt lề, bấm Format để định dạng lại).
+                Trường động tự điền theo hóa đơn thật; bấm Lưu mẫu in để lưu thành mẫu
+                riêng cho từng liên.
               </p>
             </div>
           )}
