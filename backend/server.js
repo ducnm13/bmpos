@@ -2243,6 +2243,8 @@ function computeInvoiceTotals(
 
 const loginAttempts = new Map();
 const TOKEN_TTL_MS = 8 * 60 * 60 * 1000;
+// "Ghi nhớ đăng nhập" trên thiết bị POS/quản trị: 30 ngày; vẫn bị vô hiệu khi đổi mật khẩu/khóa/xóa tài khoản.
+const REMEMBER_TOKEN_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 const AUTH_ROLES = ["admin", "manager", "staff"];
 const USER_ROLE_LABELS = {
 	admin: "Quản trị viên",
@@ -2360,17 +2362,19 @@ async function initAuth() {
 	}
 }
 
-function signAuthToken(user) {
+function signAuthToken(user, remember = false) {
 	if (!user || user.id == null) {
 		throw new Error("Thiếu tài khoản để tạo phiên đăng nhập.");
 	}
 	const safeRole = AUTH_ROLES.includes(user.role) ? user.role : "staff";
+	const remembered = remember === true;
 	const payload = {
 		sub: Number(user.id),
 		role: safeRole,
 		username: String(user.username || ""),
 		ver: passwordVersion(user),
-		exp: Date.now() + TOKEN_TTL_MS,
+		exp: Date.now() + (remembered ? REMEMBER_TOKEN_TTL_MS : TOKEN_TTL_MS),
+		...(remembered ? { remember: true } : {}),
 		nonce: crypto.randomBytes(10).toString("hex"),
 	};
 	const encoded = Buffer.from(JSON.stringify(payload), "utf8").toString(
@@ -2431,30 +2435,31 @@ async function authenticateRequest(req) {
 		return null;
 	}
 	if (passwordVersion(user) !== payload.ver) return null;
-	return user;
+	return { user, remember: payload.remember === true };
 }
 
-function attachAuth(req, user) {
+function attachAuth(req, user, remember = false) {
 	req.auth = {
 		id: Number(user.id),
 		role: user.role,
 		username: user.username,
 		displayName: user.displayName,
 		roleLabel: roleLabel(user.role),
+		remember: remember === true,
 	};
 	req.authUser = user;
 }
 
 async function requireAuth(req, res, next) {
 	try {
-		const user = await authenticateRequest(req);
-		if (!user) {
+		const session = await authenticateRequest(req);
+		if (!session) {
 			return res.status(401).json({
 				error:
 					"Phiên đăng nhập không hợp lệ hoặc đã hết hạn. Vui lòng đăng nhập lại.",
 			});
 		}
-		attachAuth(req, user);
+		attachAuth(req, session.user, session.remember);
 		next();
 	} catch (error) {
 		console.warn("[auth] verify failed:", error.message);
@@ -2466,8 +2471,8 @@ async function requireAuth(req, res, next) {
 
 async function optionalAuth(req, _res, next) {
 	try {
-		const user = await authenticateRequest(req);
-		if (user) attachAuth(req, user);
+		const session = await authenticateRequest(req);
+		if (session) attachAuth(req, session.user, session.remember);
 	} catch (_error) {
 		/* bỏ qua token lỗi */
 	}
@@ -3238,15 +3243,18 @@ app.post("/api/admin/login", async (req, res) => {
 		displayName: matched.displayName,
 		...auditClient(req),
 	});
+	const remember = Boolean(req.body && req.body.remember);
+	const tokenTtlMs = remember ? REMEMBER_TOKEN_TTL_MS : TOKEN_TTL_MS;
 	res.json({
-		token: signAuthToken(matched),
+		token: signAuthToken(matched, remember),
 		user: publicUser(matched),
 		role: matched.role,
 		roleLabel: roleLabel(matched.role),
 		username: matched.username,
 		displayName: matched.displayName,
 		shopName: config.shopName,
-		expiresInMs: TOKEN_TTL_MS,
+		expiresInMs: tokenTtlMs,
+		remember,
 	});
 });
 
@@ -3459,7 +3467,10 @@ app.put("/api/admin/users/:id", requireAdmin, async (req, res) => {
 			users: (await db.listUsers()).map(publicUser),
 		};
 		if (selfUpdate && (passwordUpdated || patch.username)) {
-			response.token = signAuthToken(updated);
+			response.token = signAuthToken(
+				updated,
+				Boolean(req.auth && req.auth.remember),
+			);
 		}
 		res.json(response);
 	} catch (error) {
@@ -3688,7 +3699,10 @@ app.put("/api/admin/settings", requireAdmin, async (req, res) => {
 				includeSecret: true,
 			});
 			if (refreshed && refreshed.isActive) {
-				nextToken = signAuthToken(refreshed);
+				nextToken = signAuthToken(
+					refreshed,
+					Boolean(req.auth && req.auth.remember),
+				);
 			}
 		}
 

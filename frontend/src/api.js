@@ -1,19 +1,54 @@
 import { getApiBaseUrl } from './utils/native.js';
 
 const TOKEN_KEY = 'bm_admin_token';
+const REMEMBER_PREF_KEY = 'bm_login_remember';
 
 export function getAdminToken() {
   try {
-    return sessionStorage.getItem(TOKEN_KEY) || '';
+    return sessionStorage.getItem(TOKEN_KEY) || localStorage.getItem(TOKEN_KEY) || '';
   } catch (_error) {
     return '';
   }
 }
 
-export function setAdminToken(token) {
+/** Người dùng có chọn "Ghi nhớ đăng nhập" lần gần nhất không (mặc định: có). */
+export function getRememberLoginPreference() {
   try {
-    if (token) sessionStorage.setItem(TOKEN_KEY, token);
-    else sessionStorage.removeItem(TOKEN_KEY);
+    return localStorage.getItem(REMEMBER_PREF_KEY) !== '0';
+  } catch (_error) {
+    return true;
+  }
+}
+
+/**
+ * Lưu token đăng nhập.
+ * - remember === true: lưu localStorage để duy trì qua lần thoát/mở lại app.
+ * - remember === false: chỉ lưu sessionStorage cho phiên hiện tại.
+ * - Bỏ trống remember: giữ nguyên kiểu lưu hiện tại (dùng khi backend cấp token mới).
+ */
+export function setAdminToken(token, remember) {
+  try {
+    const explicit = typeof remember === 'boolean';
+    if (explicit) {
+      try {
+        localStorage.setItem(REMEMBER_PREF_KEY, remember ? '1' : '0');
+      } catch (_error) {
+        /* ignore preference storage errors */
+      }
+    }
+    if (!token) {
+      sessionStorage.removeItem(TOKEN_KEY);
+      localStorage.removeItem(TOKEN_KEY);
+      return;
+    }
+    const persist = explicit ? remember : Boolean(localStorage.getItem(TOKEN_KEY));
+    if (persist) {
+      localStorage.setItem(TOKEN_KEY, token);
+      sessionStorage.removeItem(TOKEN_KEY);
+    } else {
+      sessionStorage.setItem(TOKEN_KEY, token);
+      localStorage.removeItem(TOKEN_KEY);
+    }
   } catch (_error) {
     /* ignore private mode storage errors */
   }
@@ -105,10 +140,14 @@ export const api = {
 
   checkout: (payload) => request('/orders/checkout', { method: 'POST', body: payload }),
 
-  login: (password, username = '') =>
+  login: (password, username = '', remember = false) =>
     request('/admin/login', {
       method: 'POST',
-      body: { password, username: username || '' },
+      body: {
+        password,
+        username: username || '',
+        remember: Boolean(remember),
+      },
     }),
 
   logout: () => request('/admin/logout', { method: 'POST', auth: true }),

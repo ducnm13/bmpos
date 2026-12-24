@@ -1,6 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { api, clearAdminToken, getAdminToken, setAdminToken } from "../api.js";
+import {
+	api,
+	clearAdminToken,
+	getAdminToken,
+	getRememberLoginPreference,
+	setAdminToken,
+} from "../api.js";
 import {
 	buildCategoryMap,
 	calcTotals,
@@ -287,6 +293,9 @@ export default function CashierPage({ onChangeServer }) {
 	const [loginUsername, setLoginUsername] = useState("");
 	const [loginPassword, setLoginPassword] = useState("");
 	const [loginShowPassword, setLoginShowPassword] = useState(false);
+	const [rememberLogin, setRememberLogin] = useState(() =>
+		getRememberLoginPreference(),
+	);
 	const [loginError, setLoginError] = useState("");
 	const [loginBusy, setLoginBusy] = useState(false);
 	const [printerReady, setPrinterReady] = useState(() =>
@@ -1821,8 +1830,12 @@ export default function CashierPage({ onChangeServer }) {
 			setLoginBusy(true);
 			setLoginError("");
 			try {
-				const result = await api.login(loginPassword, loginUsername.trim());
-				setAdminToken(result.token);
+				const result = await api.login(
+					loginPassword,
+					loginUsername.trim(),
+					rememberLogin,
+				);
+				setAdminToken(result.token, rememberLogin);
 				const user = result.user || {};
 				setCurrentUser({
 					id: user.id,
@@ -1842,7 +1855,7 @@ export default function CashierPage({ onChangeServer }) {
 				setLoginBusy(false);
 			}
 		},
-		[loginBusy, loginPassword, loginUsername],
+		[loginBusy, loginPassword, loginUsername, rememberLogin],
 	);
 
 	useEffect(() => {
@@ -2081,6 +2094,16 @@ export default function CashierPage({ onChangeServer }) {
 								<span>{loginError}</span>
 							</div>
 						) : null}
+						<label className="cashier-shift-remember">
+							<input
+								id="shift-remember"
+								type="checkbox"
+								checked={rememberLogin}
+								onChange={event => setRememberLogin(event.target.checked)}
+								disabled={loginBusy}
+							/>
+							<span>Ghi nhớ đăng nhập trên thiết bị này</span>
+						</label>
 						<button
 							type="submit"
 							className="btn btn-primary btn-block cashier-shift-submit"
@@ -2955,7 +2978,7 @@ export default function CashierPage({ onChangeServer }) {
 						<IconPin size={14} /> {settings.branchName || settings.shopName}
 					</span>
 					<span className="footer-sep" />
-					<span className="footer-version">Phiên bản v2.1.4</span>
+					<span className="footer-version">Phiên bản v2.1.5</span>
 
 					{/* <span className="footer-sep" /> */}
 					{/* <button

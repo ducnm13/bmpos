@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { api } from "../api.js";
+import { api, setAdminToken } from "../api.js";
 import { formatDateTime } from "../utils/format.js";
 import {
 	IconCheck,
@@ -176,11 +176,8 @@ export default function AdminUsers({
 			applyUsers(result);
 			if (result.token) {
 				// Token mới khi admin tự đổi mật khẩu / tên đăng nhập của chính mình.
-				try {
-					sessionStorage.setItem("bm_admin_token", result.token);
-				} catch (_error) {
-					/* ignore storage errors */
-				}
+				// Giữ nguyên kiểu lưu hiện tại (localStorage nếu đang ghi nhớ đăng nhập).
+				setAdminToken(result.token);
 			}
 			if (
 				result.user &&

@@ -1,6 +1,12 @@
 import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import { Link, Navigate } from "react-router-dom";
-import { api, clearAdminToken, getAdminToken, setAdminToken } from "../api.js";
+import {
+	api,
+	clearAdminToken,
+	getAdminToken,
+	getRememberLoginPreference,
+	setAdminToken,
+} from "../api.js";
 import {
 	formatDateTime,
 	formatNumber,
@@ -182,6 +188,9 @@ function LoginScreen({ onLogin, checking }) {
 	const [username, setUsername] = useState("");
 	const [password, setPassword] = useState("");
 	const [showPassword, setShowPassword] = useState(false);
+	const [rememberLogin, setRememberLogin] = useState(() =>
+		getRememberLoginPreference(),
+	);
 	const [error, setError] = useState("");
 	const [submitting, setSubmitting] = useState(false);
 
@@ -194,7 +203,11 @@ function LoginScreen({ onLogin, checking }) {
 		setSubmitting(true);
 		setError("");
 		try {
-			await onLogin({ username: username.trim(), password });
+			await onLogin({
+				username: username.trim(),
+				password,
+				remember: rememberLogin,
+			});
 			setPassword("");
 			setUsername("");
 		} catch (err) {
@@ -315,6 +328,17 @@ function LoginScreen({ onLogin, checking }) {
 								Tài khoản nhân viên ca do quản trị viên tạo trong mục Người
 								dùng.
 							</p>
+
+							<label className="login-remember">
+								<input
+									id="admin-remember"
+									type="checkbox"
+									checked={rememberLogin}
+									onChange={event => setRememberLogin(event.target.checked)}
+									disabled={submitting || checking}
+								/>
+								<span>Ghi nhớ đăng nhập trên thiết bị này</span>
+							</label>
 
 							{error ? (
 								<div className="login-error" role="alert">
@@ -555,8 +579,10 @@ export default function AdminPage({ view = "overview" }) {
 				: credentials?.password || "";
 		const username =
 			typeof credentials === "string" ? "" : credentials?.username || "";
-		const result = await api.login(password, username);
-		setAdminToken(result.token);
+		const remember =
+			typeof credentials === "string" ? false : credentials?.remember !== false;
+		const result = await api.login(password, username, remember);
+		setAdminToken(result.token, remember);
 		setRole(result.role || result.user?.role || "admin");
 		setCurrentUser(
 			result.user || {

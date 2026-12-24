@@ -93,6 +93,15 @@
     @apply mt-2 text-xs leading-[1.5] text-[#667085];
   }
 
+  .auth-shell .login-remember,
+  .admin-shell .login-remember {
+    @apply mt-3 flex cursor-pointer select-none items-center gap-2 text-xs font-medium leading-[1.4] text-[#344054];
+  }
+
+  .login-remember input {
+    @apply m-0 h-4 w-4 shrink-0 accent-brand-600;
+  }
+
   .admin-shell .login-error,
   .auth-shell .login-error {
     @apply mt-2.5 flex items-start gap-1.5 rounded-md border border-solid border-[#fecdca] bg-[#fef3f2] px-2.5 py-2 text-xs leading-[1.5] text-[#b42318];
@@ -2703,5 +2712,44 @@
 
   .users-modal-grid {
     grid-template-columns: 1fr;
+  }
+}
+
+/* Short landscape screens (tablet POS 853x475): keep admin login compact */
+@media (max-height: 540px) {
+  .auth-shell {
+    padding-top: 10px;
+    padding-bottom: 10px;
+  }
+
+  .login-form {
+    padding-top: 16px;
+    padding-bottom: 16px;
+  }
+
+  .login-form::before {
+    width: 30px;
+    height: 30px;
+    margin-bottom: 8px;
+  }
+
+  .login-form-body {
+    margin-top: 12px;
+  }
+
+  .login-username-hint {
+    margin-top: 6px;
+  }
+
+  .auth-shell .login-remember {
+    margin-top: 8px;
+  }
+
+  .login-submit {
+    margin-top: 10px;
+  }
+
+  .login-back {
+    margin-top: 10px;
   }
 }

@@ -21,3 +21,9 @@ stop-tunnel.ps1
 release/
 release-test/
 code.md
+
+# Bí mật / cấu hình máy cục bộ — không bao giờ commit
+frontend/android/keystore.properties
+frontend/android/*.jks
+frontend/android/*.keystore
+backend/config.json

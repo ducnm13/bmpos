@@ -5267,6 +5267,33 @@
   color: #16243a;
 }
 
+.cashier-shift-form label.cashier-shift-remember {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 10px;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.4;
+  color: #334155;
+  cursor: pointer;
+  user-select: none;
+}
+
+.cashier-shift-remember input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  flex-shrink: 0;
+  accent-color: #1568d6;
+  cursor: pointer;
+}
+
+.cashier-shift-remember input:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
 .cashier-shift-submit {
   height: 44px;
   margin-top: 4px;
