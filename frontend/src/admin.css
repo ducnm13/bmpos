@@ -1766,11 +1766,31 @@
   }
 
   .kv-restore-btn {
-    @apply h-7 rounded-md border border-solid border-[#d0d5dd] bg-white px-2 text-[11.5px] font-medium text-[#344054];
+    @apply inline-flex h-7 items-center gap-1 rounded-md border border-solid border-[#d0d5dd] bg-white px-2 text-[11.5px] font-medium text-[#344054];
   }
 
   .kv-restore-btn:hover:not(:disabled) {
     @apply bg-[#f9fafb];
+  }
+
+  .kv-deleted-actions {
+    @apply flex flex-wrap items-center justify-end gap-1.5;
+  }
+
+  .kv-deleted-head p strong {
+    @apply font-semibold text-[#b42318];
+  }
+
+  .kv-purge-btn {
+    @apply inline-flex h-7 items-center gap-1 rounded-md border border-solid border-[#fecdca] bg-white px-2 text-[11.5px] font-medium text-[#b42318];
+  }
+
+  .kv-purge-btn:hover:not(:disabled) {
+    @apply bg-[#fef3f2];
+  }
+
+  .kv-purge-btn:disabled {
+    @apply opacity-60;
   }
 
   .kv-soft-overlay {
@@ -2287,7 +2307,7 @@
   }
 
   .eod-kpis {
-    @apply grid grid-cols-5 gap-0 overflow-hidden rounded-lg border border-solid border-[#e4e7ec] bg-white;
+    @apply grid grid-cols-6 gap-0 overflow-hidden rounded-lg border border-solid border-[#e4e7ec] bg-white;
   }
 
   .eod-kpi {
@@ -3431,7 +3451,7 @@
     border-bottom: 0;
   }
 
-  .eod-kpi:nth-child(-n + 2) {
+  .eod-kpi:nth-child(-n + 4) {
     border-bottom: 1px solid #edf0f3;
   }
 }

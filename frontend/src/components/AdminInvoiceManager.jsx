@@ -100,6 +100,7 @@ export default function AdminInvoiceManager({
 	onExport,
 	deletingId = "",
 	restoringId = "",
+	purgingId = "",
 	pushingId = "",
 	role = "manager",
 	canManageTemplate = true,
@@ -107,9 +108,11 @@ export default function AdminInvoiceManager({
 	canEditPayment = false,
 	canPush = true,
 	canRestore = true,
+	canPurge = false,
 	onDelete,
 	onDeleteMany,
 	onRestore,
+	onPurge,
 	onPushKiotViet,
 	onReprint,
 	onOpenTemplate,
@@ -469,10 +472,10 @@ export default function AdminInvoiceManager({
 						className="btn btn-ghost kv-inv-tool"
 						onClick={onExport}
 						disabled={exporting}
-						title="Xuất file CSV tháng này"
+						title="Xuất Excel (CSV) tháng này, gồm cả đơn đã hủy"
 					>
 						<IconDownload size={16} />
-						{exporting ? "Đang xuất..." : "Xuất file"}
+						{exporting ? "Đang xuất..." : "Xuất Excel"}
 					</button>
 
 					<button
@@ -858,8 +861,16 @@ export default function AdminInvoiceManager({
 								<IconTrash size={16} />
 								Hóa đơn đã hủy ({formatNumber(deletedInvoices.length)})
 							</h2>
+							<p>
+								Tổng giá trị hủy:{" "}
+								<strong>{formatVnd(deletedTotal)}</strong>
+							</p>
 						</div>
-						{canRestore ? (
+						{canPurge ? (
+							<span className="kv-deleted-badge">
+								Admin: khôi phục / xóa vĩnh viễn
+							</span>
+						) : canRestore ? (
 							<span className="kv-deleted-badge">Có thể khôi phục</span>
 						) : (
 							<span className="kv-deleted-badge is-locked">
@@ -885,6 +896,7 @@ export default function AdminInvoiceManager({
 							<tbody>
 								{deletedInvoices.map(invoice => {
 									const restoring = restoringId === String(invoice.id);
+									const purging = purgingId === String(invoice.id);
 									return (
 										<tr key={invoice.id}>
 											<td>
@@ -918,24 +930,44 @@ export default function AdminInvoiceManager({
 												{invoice.deleteReason || "—"}
 											</td>
 											<td className="row-actions">
-												{canRestore && onRestore ? (
-													<button
-														type="button"
-														className="kv-restore-btn"
-														disabled={restoring}
-														onClick={() => onRestore(invoice)}
-														title="Khôi phục hóa đơn vào báo cáo doanh thu"
-													>
-														{restoring ? (
-															<span className="spinner spinner-blue spinner-xs" />
-														) : (
-															<IconRefresh size={14} />
-														)}
-														{restoring ? "Đang khôi phục..." : "Khôi phục"}
-													</button>
-												) : (
-													<span className="kv-deleted-locked">Đã khóa</span>
-												)}
+												<div className="kv-deleted-actions">
+													{canRestore && onRestore ? (
+														<button
+															type="button"
+															className="kv-restore-btn"
+															disabled={restoring || purging}
+															onClick={() => onRestore(invoice)}
+															title="Khôi phục hóa đơn vào báo cáo doanh thu"
+														>
+															{restoring ? (
+																<span className="spinner spinner-blue spinner-xs" />
+															) : (
+																<IconRefresh size={14} />
+															)}
+															{restoring ? "Đang khôi phục..." : "Khôi phục"}
+														</button>
+													) : null}
+													{canPurge && onPurge ? (
+														<button
+															type="button"
+															className="kv-purge-btn"
+															disabled={purging || restoring}
+															onClick={() => onPurge(invoice)}
+															title="Xóa vĩnh viễn hóa đơn đã hủy (không thể khôi phục)"
+														>
+															{purging ? (
+																<span className="spinner spinner-blue spinner-xs" />
+															) : (
+																<IconTrash size={13} />
+															)}
+															{purging ? "Đang xóa..." : "Xóa vĩnh viễn"}
+														</button>
+													) : null}
+													{!canRestore &&
+													!canPurge ? (
+														<span className="kv-deleted-locked">Đã khóa</span>
+													) : null}
+												</div>
 											</td>
 										</tr>
 									);

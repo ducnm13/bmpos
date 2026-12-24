@@ -265,6 +265,12 @@ export const api = {
       { method: 'POST', auth: true }
     ),
 
+  purgeInvoice: (id, month) =>
+    request(
+      `/admin/invoices/${encodeURIComponent(id)}/purge?month=${encodeURIComponent(month || '')}`,
+      { method: 'DELETE', auth: true }
+    ),
+
   pushInvoiceKiotViet: (id, month) =>
     request(
       `/admin/invoices/${encodeURIComponent(id)}/kiotviet-sync?month=${encodeURIComponent(month || '')}`,

@@ -4757,11 +4757,11 @@
   opacity: 0.7;
 }
 
-/* Xem trước đúng khổ in K80: rộng 72mm, lề 7mm trên / 2mm hai bên / 13mm dưới */
+/* Xem trước đúng khổ in K80: rộng 72mm, lề 7mm trên / 2mm hai bên / 20mm dưới */
 .eod-paper-preview .eod-receipt {
   width: 72mm;
   max-width: 100%;
-  padding: 7mm 2mm 13mm;
+  padding: 7mm 2mm 20mm;
   background: #fff;
   border-radius: 3px;
   box-shadow: 0 12px 28px -16px rgba(15, 23, 42, 0.5);

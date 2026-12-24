@@ -12,6 +12,7 @@ import {
 	IconPrint,
 	IconReceipt,
 	IconRefresh,
+	IconTrash,
 	IconTrend,
 	IconWallet,
 	IconWarning,
@@ -378,6 +379,18 @@ export default function AdminEndOfDayReport({
 								<span className="eod-kpi-label">Chia đối tác</span>
 								<strong>{formatVnd(report.partnerShare)}</strong>
 								<small>Gốc quán {formatVnd(report.baseRevenue)}</small>
+							</div>
+						</article>
+						<article className="eod-kpi is-red">
+							<span className="eod-kpi-icon">
+								<IconTrash size={20} />
+							</span>
+							<div>
+								<span className="eod-kpi-label">Đơn hủy</span>
+								<strong>{formatNumber(report.deletedCount || 0)}</strong>
+								<small>
+									Giá trị hủy {formatVnd(report.deletedAmount || 0)}
+								</small>
 							</div>
 						</article>
 					</div>

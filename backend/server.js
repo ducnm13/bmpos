@@ -1997,6 +1997,7 @@ async function readMonthInvoices(key, { includeDeleted = false } = {}) {
 const CSV_HEADERS = [
 	"Mã hóa đơn",
 	"Mã KiotViet",
+	"Trạng thái",
 	"Thời gian",
 	"Tháng",
 	"Chi nhánh",
@@ -2011,6 +2012,9 @@ const CSV_HEADERS = [
 	"Tiền chia đối tác",
 	"Ghi chú",
 	"Nguồn",
+	"Thời gian hủy",
+	"Người hủy",
+	"Lý do hủy",
 ];
 
 function invoiceToCsvRow(invoice) {
@@ -2023,9 +2027,13 @@ function invoiceToCsvRow(invoice) {
 			return `${item.name} x${item.quantity}${toppings ? ` (${toppings})` : ""}${note}`;
 		})
 		.join("; ");
+	const deletedByLabel =
+		invoice.deletedByName ||
+		(invoice.deletedBy ? roleLabel(invoice.deletedBy) : "");
 	return [
 		invoice.code,
 		invoice.kiotvietCode || "",
+		invoice.deletedAt ? "Đã hủy" : "Đang tính doanh thu",
 		formatDateTimeVN(invoice.createdAt),
 		invoice.month,
 		invoice.branchName || "",
@@ -2044,13 +2052,16 @@ function invoiceToCsvRow(invoice) {
 			: invoice.kiotvietSyncStatus === "error"
 				? "Nội bộ (lỗi đồng bộ KiotViet)"
 				: "Nội bộ (chờ đồng bộ KiotViet)",
+		invoice.deletedAt ? formatDateTimeVN(invoice.deletedAt) : "",
+		invoice.deletedAt ? deletedByLabel : "",
+		invoice.deletedAt ? invoice.deleteReason || "" : "",
 	];
 }
 
 async function writeMonthCsv(key, invoices) {
-	// CSV báo cáo chỉ gồm hóa đơn đang tính doanh thu; hóa đơn xóa mềm vẫn nằm trong JSON/MySQL để đối soát.
-	const active = (invoices || []).filter(invoice => !invoice.deletedAt);
-	const csv = buildCsv(CSV_HEADERS, active.map(invoiceToCsvRow));
+	// CSV/Excel đối soát gồm cả hóa đơn đang tính doanh thu và hóa đơn đã hủy (cột Trạng thái).
+	const rows = (invoices || []).slice();
+	const csv = buildCsv(CSV_HEADERS, rows.map(invoiceToCsvRow));
 	await ensureDir(monthDir(key));
 	await fsp.writeFile(invoicesCsvPath(key), `\uFEFF${csv}`, "utf8");
 }
@@ -5720,6 +5731,61 @@ app.post(
 	},
 );
 
+app.delete(
+	"/api/admin/invoices/:id/purge",
+	requireRoles("admin"),
+	async (req, res) => {
+		try {
+			if (!db.isAvailable()) {
+				return res.status(503).json({
+					error: "MySQL chưa sẵn sàng để xóa vĩnh viễn hóa đơn.",
+				});
+			}
+			const invoice = await findInvoiceById(req.params.id, req.query.month);
+			if (!invoice) {
+				return res.status(404).json({ error: "Không tìm thấy hóa đơn." });
+			}
+			if (!invoice.deletedAt) {
+				return res.status(409).json({
+					error: "Chỉ xóa vĩnh viễn được hóa đơn đã hủy (xóa mềm).",
+				});
+			}
+			const key = MONTH_RE.test(String(invoice.month || ""))
+				? String(invoice.month)
+				: monthKey();
+			const purged = await db.purgeInvoiceRecord(invoice.id);
+			if (!purged) {
+				return res.status(409).json({
+					error:
+						"Không xóa được hóa đơn (có thể đã được khôi phục hoặc đã bị xóa trước đó).",
+				});
+			}
+			appendAdminAudit({
+				action: "invoice.purge",
+				role: req.auth.role,
+				invoiceId: invoice.id,
+				code: invoice.code,
+				month: key,
+				customerTotal: Number(invoice.customerTotal) || 0,
+				deletedAt: invoice.deletedAt,
+				deleteReason: invoice.deleteReason || "",
+				...auditClient(req),
+			});
+			res.json({
+				ok: true,
+				purged: {
+					id: invoice.id,
+					code: invoice.code,
+					month: key,
+					customerTotal: Number(invoice.customerTotal) || 0,
+				},
+			});
+		} catch (error) {
+			res.status(500).json({ error: error.message });
+		}
+	},
+);
+
 const PAYMENT_KEYS = ["cash", "transfer"];
 const EOD_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -5848,7 +5914,7 @@ app.get(
 			const key = MONTH_RE.test(String(req.query.month || ""))
 				? String(req.query.month)
 				: monthKey();
-			const invoices = await readMonthInvoices(key);
+			const invoices = await readMonthInvoices(key, { includeDeleted: true });
 			invoices.sort(
 				(a, b) =>
 					new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime(),

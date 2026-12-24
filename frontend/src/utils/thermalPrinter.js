@@ -12,10 +12,10 @@ export const PRINT_WIDTH_DOTS = 576;
 export const RASTER_MAX_ROWS_PER_BAND = 128;
 /** Lề trên/dưới (mm) của mỗi liên in; đẩy thêm 3 dòng trước khi cắt. */
 export const RECEIPT_TOP_MARGIN_MM = 7;
-export const RECEIPT_BOTTOM_MARGIN_MM = 13;
-const RECEIPT_FEED_LINES = 3;
-// Lề trên/dưới 7mm + lề trái/phải 2mm để chữ không dính mép giấy và dao cắt không cắt vào nội dung.
-// Lề dưới 13mm để chừa khoảng trống trước đường cắt liên.
+export const RECEIPT_BOTTOM_MARGIN_MM = 20;
+const RECEIPT_FEED_LINES = 6;
+// Lề trên 7mm + lề trái/phải 2mm để chữ không dính mép giấy; lề dưới 20mm + 6 dòng đẩy giấy trước dao cắt
+// để báo cáo cuối ngày / hóa đơn dài không bị dao cắt vào phần cuối.
 const RECEIPT_CAPTURE_PADDING = `${RECEIPT_TOP_MARGIN_MM}mm 2mm ${RECEIPT_BOTTOM_MARGIN_MM}mm`;
 // Tránh chờ font mạng quá lâu và chỉ chờ một lần cho các lần in sau.
 let fontsWaitPromise = null;
@@ -328,7 +328,7 @@ function ensureCaptureStyle() {
 	style.textContent = `
 .thermal-capture .receipt + .receipt {
   margin-top: 8mm !important;
-  padding-top: 3mm !important;
+  padding-top: 7mm !important;
   border-top: 1px dashed #111111 !important;
 }
 .thermal-capture .receipt {

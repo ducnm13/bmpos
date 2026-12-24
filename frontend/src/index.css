@@ -2190,7 +2190,7 @@ input[type='number'] {
 
 .template-paper {
   width: 72mm;
-  padding: 7mm 2mm 13mm;
+  padding: 7mm 2mm 20mm;
   background: #fff;
   box-shadow: 0 18px 40px -22px rgba(15, 23, 42, 0.45);
 }
@@ -5702,7 +5702,7 @@ input[type='number'] {
 
   .receipt {
     width: 72mm;
-    padding: 7mm 2mm 13mm;
+    padding: 7mm 2mm 20mm;
     page-break-inside: avoid;
     break-inside: avoid;
   }

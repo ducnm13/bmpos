@@ -406,6 +406,7 @@ export default function AdminPage({ view = "overview" }) {
 	const [nativePrinter] = useState(() => isNativePrinterAvailable());
 	const [deletingId, setDeletingId] = useState("");
 	const [restoringId, setRestoringId] = useState("");
+	const [purgingId, setPurgingId] = useState("");
 	const [pushingId, setPushingId] = useState("");
 
 	const closeToast = useCallback(() => setToast(null), []);
@@ -697,6 +698,7 @@ export default function AdminPage({ view = "overview" }) {
 		setForm(EMPTY_FORM);
 		setMonth("");
 		setExpandedId("");
+		setPurgingId("");
 		setPrintInvoice(null);
 		setEodPrintReport(null);
 		setToast({
@@ -1081,7 +1083,9 @@ export default function AdminPage({ view = "overview" }) {
 			setToast({
 				type: "success",
 				title: "Đã xuất báo cáo",
-				message: fileName || "Tệp CSV đã tải xuống.",
+				message:
+					fileName ||
+					"Tệp Excel (CSV) tháng đã tải xuống, gồm cả đơn đã hủy.",
 			});
 		} catch (error) {
 			if (error.status === 401) expireSession(error.message);
@@ -1276,6 +1280,46 @@ export default function AdminPage({ view = "overview" }) {
 			}
 		},
 		[deletingId, expireSession, month],
+	);
+
+	const handlePurgeInvoice = useCallback(
+		async invoice => {
+			if (!invoice || purgingId || !isAdminRole) return;
+			const confirmed = window.confirm(
+				[
+					`Xóa vĩnh viễn hóa đơn ${invoice.code}?`,
+					`Khách trả ${formatVnd(invoice.customerTotal)} · hủy lúc ${formatDateTime(invoice.deletedAt)}`,
+					"Hóa đơn đã hủy sẽ bị xóa hoàn toàn khỏi cơ sở dữ liệu và KHÔNG thể khôi phục. Số liệu doanh thu đang tính không thay đổi.",
+					invoice.source === "kiotviet"
+						? "Hóa đơn đã có trên KiotViet FNB — thao tác này không hủy đơn bên KiotViet, hãy hủy thủ công nếu cần."
+						: "",
+				]
+					.filter(Boolean)
+					.join("\n\n"),
+			);
+			if (!confirmed) return;
+			setPurgingId(String(invoice.id));
+			try {
+				await api.purgeInvoice(invoice.id, invoice.month || month);
+				setToast({
+					type: "success",
+					title: "Đã xóa vĩnh viễn hóa đơn",
+					message: `${invoice.code} đã được xóa khỏi hệ thống.`,
+				});
+				setRefreshTick(value => value + 1);
+			} catch (error) {
+				if (error.status === 401) expireSession(error.message);
+				else
+					setToast({
+						type: "error",
+						title: "Xóa vĩnh viễn thất bại",
+						message: error.message,
+					});
+			} finally {
+				setPurgingId("");
+			}
+		},
+		[expireSession, isAdminRole, month, purgingId],
 	);
 
 	const handleRestoreInvoice = useCallback(
@@ -1693,6 +1737,7 @@ export default function AdminPage({ view = "overview" }) {
 							onExport={handleExport}
 							deletingId={deletingId}
 							restoringId={restoringId}
+							purgingId={purgingId}
 							pushingId={pushingId}
 							role={role}
 							canManageTemplate={canTemplates}
@@ -1700,12 +1745,14 @@ export default function AdminPage({ view = "overview" }) {
 							canEditPayment={canInvoicesEditPayment}
 							canPush={canInvoicesPush}
 							canRestore={canInvoicesRestore}
+							canPurge={isAdminRole}
 							onToast={setToast}
 							onAuthError={expireSession}
 							onPaymentUpdated={handlePaymentUpdated}
 							onDelete={canInvoicesDelete ? performDeleteInvoice : undefined}
 							onDeleteMany={canInvoicesDelete ? performDeleteMany : undefined}
 							onRestore={canInvoicesRestore ? handleRestoreInvoice : undefined}
+							onPurge={isAdminRole ? handlePurgeInvoice : undefined}
 							onPushKiotViet={
 								canInvoicesPush ? handlePushKiotViet : undefined
 							}
@@ -1799,6 +1846,7 @@ export default function AdminPage({ view = "overview" }) {
 											className="btn btn-export btn-sm"
 											onClick={handleExport}
 											disabled={exporting}
+											title="Xuất Excel (CSV) tháng đang chọn, gồm cả đơn đã hủy"
 										>
 											<IconDownload size={17} />
 											{exporting ? "Đang xuất..." : "Xuất Excel (CSV)"}

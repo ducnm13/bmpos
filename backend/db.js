@@ -1118,6 +1118,16 @@ async function restoreInvoiceRecord(id, invoicePayload) {
 	return result.affectedRows > 0;
 }
 
+/** Xóa vĩnh viễn hóa đơn đã xóa mềm (chỉ admin). */
+async function purgeInvoiceRecord(id) {
+	if (!isAvailable() || !id) return false;
+	const [result] = await pool.query(
+		"DELETE FROM invoices WHERE id = ? AND deleted_at IS NOT NULL",
+		[String(id)],
+	);
+	return result.affectedRows > 0;
+}
+
 async function updateInvoicePaymentRecord(id, paymentMethod, invoicePayload) {
 	if (!isAvailable() || !id) return false;
 	const [result] = await pool.query(
@@ -1262,6 +1272,7 @@ module.exports = {
 	ensureCombinedInvoiceCodes,
 	softDeleteInvoiceRecord,
 	restoreInvoiceRecord,
+	purgeInvoiceRecord,
 	updateInvoicePaymentRecord,
 	nextInvoiceSequence,
 	listInvoicesByMonth,
