@@ -269,6 +269,10 @@ export default function AdminUsers({
 		manager: users.filter(user => user.role === "manager").length,
 		staff: users.filter(user => user.role === "staff").length,
 	};
+	const roleOptions =
+		currentUser?.role === "admin"
+			? ROLE_OPTIONS
+			: ROLE_OPTIONS.filter(option => option.key !== "admin");
 
 	return (
 		<section className="admin-users-page">
@@ -349,6 +353,8 @@ export default function AdminUsers({
 						{users.map(user => {
 							const isSelf =
 								currentUser && Number(currentUser.id) === Number(user.id);
+							const lockedAdmin =
+								user.role === "admin" && currentUser?.role !== "admin";
 							const busy = busyId.endsWith(`-${user.id}`);
 							return (
 								<article
@@ -398,8 +404,12 @@ export default function AdminUsers({
 											type="button"
 											className="btn btn-ghost btn-sm"
 											onClick={() => openEdit(user)}
-											disabled={Boolean(busyId)}
-											title="Sửa tên, vai trò, mật khẩu"
+											disabled={Boolean(busyId) || lockedAdmin}
+											title={
+												lockedAdmin
+													? "Chỉ quản trị viên mới sửa được tài khoản quản trị viên"
+													: "Sửa tên, vai trò, mật khẩu"
+											}
 										>
 											<IconEdit size={15} />
 											Sửa
@@ -408,13 +418,15 @@ export default function AdminUsers({
 											type="button"
 											className="btn btn-ghost btn-sm"
 											onClick={() => toggleActive(user)}
-											disabled={busy || isSelf}
+											disabled={busy || isSelf || lockedAdmin}
 											title={
 												isSelf
 													? "Không thể tự khóa tài khoản đang đăng nhập"
-													: user.isActive
-														? "Khóa đăng nhập"
-														: "Mở khóa đăng nhập"
+													: lockedAdmin
+														? "Chỉ quản trị viên mới thao tác được tài khoản quản trị viên"
+														: user.isActive
+															? "Khóa đăng nhập"
+															: "Mở khóa đăng nhập"
 											}
 										>
 											<IconLock size={15} />
@@ -424,11 +436,13 @@ export default function AdminUsers({
 											type="button"
 											className="btn btn-ghost btn-sm btn-danger-ghost"
 											onClick={() => removeUser(user)}
-											disabled={busy || isSelf}
+											disabled={busy || isSelf || lockedAdmin}
 											title={
 												isSelf
 													? "Không thể xóa tài khoản đang đăng nhập"
-													: "Xóa tài khoản"
+													: lockedAdmin
+														? "Chỉ quản trị viên mới xóa được tài khoản quản trị viên"
+														: "Xóa tài khoản"
 											}
 										>
 											<IconTrash size={15} />
@@ -531,7 +545,7 @@ export default function AdminUsers({
 										onChange={event => updateForm("role", event.target.value)}
 										disabled={saving}
 									>
-										{ROLE_OPTIONS.map(option => (
+										{roleOptions.map(option => (
 											<option key={option.key} value={option.key}>
 												{option.label} — {option.note}
 											</option>

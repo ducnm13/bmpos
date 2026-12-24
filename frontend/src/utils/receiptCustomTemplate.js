@@ -425,6 +425,147 @@ export function sanitizeCustomTemplateHtml(html) {
 	return root.innerHTML;
 }
 
+const FORMAT_VOID_TAGS = new Set([
+	'AREA',
+	'BASE',
+	'BR',
+	'COL',
+	'EMBED',
+	'HR',
+	'IMG',
+	'INPUT',
+	'LINK',
+	'META',
+	'PARAM',
+	'SOURCE',
+	'TRACK',
+	'WBR',
+]);
+
+const FORMAT_INLINE_TAGS = new Set([
+	'SPAN',
+	'STRONG',
+	'B',
+	'EM',
+	'I',
+	'U',
+	'S',
+	'STRIKE',
+	'SUB',
+	'SUP',
+	'FONT',
+	'SMALL',
+	'BIG',
+	'CODE',
+	'A',
+]);
+
+function formatAttributes(element) {
+	return Array.from(element.attributes)
+		.map(attr => ` ${attr.name}="${escapeHtml(attr.value)}"`)
+		.join('');
+}
+
+function formatInlineNode(node) {
+	if (node.nodeType === 3) return escapeHtml(node.nodeValue || '');
+	if (node.nodeType !== 1) return '';
+	const element = node;
+	const tag = element.tagName.toLowerCase();
+	if (element.classList && element.classList.contains('tpl-token')) {
+		const key = element.getAttribute('data-token') || '';
+		const label = element.textContent || key;
+		return `<span class="tpl-token" contenteditable="false" data-token="${escapeHtml(key)}">${escapeHtml(label)}</span>`;
+	}
+	const attrs = formatAttributes(element);
+	if (FORMAT_VOID_TAGS.has(element.tagName.toUpperCase())) {
+		return `<${tag}${attrs}>`;
+	}
+	const inner = Array.from(element.childNodes)
+		.map(formatInlineNode)
+		.join('');
+	return `<${tag}${attrs}>${inner}</${tag}>`;
+}
+
+function formatBlockNode(node, level) {
+	const pad = '  '.repeat(level);
+	if (node.nodeType === 3) {
+		const text = String(node.nodeValue || '')
+			.replace(/\s+/g, ' ')
+			.trim();
+		return text ? pad + escapeHtml(text) : '';
+	}
+	if (node.nodeType !== 1) return '';
+	const element = node;
+	if (element.classList && element.classList.contains('tpl-token')) {
+		return pad + formatInlineNode(element);
+	}
+	const tagName = element.tagName.toUpperCase();
+	const tag = tagName.toLowerCase();
+	const attrs = formatAttributes(element);
+	if (FORMAT_VOID_TAGS.has(tagName)) return pad + `<${tag}${attrs}>`;
+	const meaningful = Array.from(element.childNodes).filter(
+		child =>
+			child.nodeType === 1 ||
+			(child.nodeType === 3 && String(child.nodeValue || '').trim() !== ''),
+	);
+	if (!meaningful.length) return pad + `<${tag}${attrs}></${tag}>`;
+	const inlineOnly = meaningful.every(
+		child =>
+			child.nodeType === 3 ||
+			FORMAT_INLINE_TAGS.has(child.tagName.toUpperCase()),
+	);
+	if (inlineOnly) {
+		const inner = meaningful
+			.map(child =>
+				child.nodeType === 3
+					? escapeHtml(String(child.nodeValue || '').replace(/\s+/g, ' '))
+					: formatInlineNode(child),
+			)
+			.join('')
+			.trim();
+		return pad + `<${tag}${attrs}>${inner}</${tag}>`;
+	}
+	const lines = [`${pad}<${tag}${attrs}>`];
+	for (const child of meaningful) {
+		if (child.nodeType === 1) {
+			const formatted = formatBlockNode(child, level + 1);
+			if (formatted) lines.push(formatted);
+		} else if (child.nodeType === 3) {
+			const text = String(child.nodeValue || '')
+				.replace(/\s+/g, ' ')
+				.trim();
+			if (text) lines.push(`${pad}  ${escapeHtml(text)}`);
+		}
+	}
+	lines.push(`${pad}</${tag}>`);
+	return lines.join('\n');
+}
+
+/** Pretty-print custom receipt HTML (2-space indentation, one block tag per line) for the Source editor. */
+export function formatCustomTemplateHtml(html) {
+	const raw = String(html == null ? '' : html).trim();
+	if (!raw) return '';
+	if (typeof DOMParser === 'undefined') {
+		return raw.replace(/>\s*</g, '>\n<');
+	}
+	let doc;
+	try {
+		doc = new DOMParser().parseFromString(
+			`<div id="tpl-format-root">${raw}</div>`,
+			'text/html',
+		);
+	} catch (_error) {
+		return raw;
+	}
+	const root = doc.getElementById('tpl-format-root');
+	if (!root) return raw;
+	return Array.from(root.childNodes)
+		.map(node => formatBlockNode(node, 0))
+		.filter(Boolean)
+		.join('\n')
+		.trim();
+}
+
 function escapeHtml(value) {
 	return String(value == null ? '' : value)
 		.replace(/&/g, '&amp;')
@@ -433,7 +574,52 @@ function escapeHtml(value) {
 		.replace(/"/g, '&quot;');
 }
 
-function buildItemsTableHtml(invoice, tpl) {
+function copyLabelFor(copy) {
+	if (copy === 'kitchen') return 'LIÊN 3 · PHIẾU BẾP';
+	if (copy === 'shop') return 'LIÊN 2 · LƯU QUẦY';
+	return 'LIÊN 1 · GIAO KHÁCH';
+}
+
+function buildKitchenItemsTableHtml(invoice, tpl) {
+	const items = Array.isArray(invoice.items) ? invoice.items : [];
+	if (!items.length) {
+		return '<div class="r-row"><span>Chưa có món</span><span></span></div>';
+	}
+	const rows = [];
+	for (const item of items) {
+		const qty = Math.max(1, Number(item.quantity) || 1);
+		const note =
+			tpl.showItemNote && item.note
+				? `<span class="r-item-note"> · Ghi chú: ${escapeHtml(item.note)}</span>`
+				: '';
+		rows.push(
+			`<tr>` +
+				`<td class="r-item-name"><strong>${escapeHtml(item.name)}${
+					item.variantLabel ? ` · ${escapeHtml(item.variantLabel)}` : ''
+				}</strong>${note}</td>` +
+				`<td class="r-c"><strong>×${qty}</strong></td>` +
+				`</tr>`,
+		);
+		const toppings =
+			tpl.showToppings && Array.isArray(item.toppings) ? item.toppings : [];
+		for (const topping of toppings) {
+			const toppingQty = Math.max(1, Number(topping.quantity) || 1);
+			rows.push(
+				`<tr class="r-topping-row"><td class="r-item-name r-topping-name">+ ${escapeHtml(topping.name)}${
+					toppingQty > 1 ? ` ×${toppingQty}` : ''
+				}</td><td class="r-c"></td></tr>`,
+			);
+		}
+	}
+	return (
+		`<table class="r-items"><thead><tr>` +
+		`<th class="r-item-name">Tên món</th><th class="r-c">SL</th>` +
+		`</tr></thead><tbody>${rows.join('')}</tbody></table>`
+	);
+}
+
+function buildItemsTableHtml(invoice, tpl, copy = 'customer') {
+	if (copy === 'kitchen') return buildKitchenItemsTableHtml(invoice, tpl);
 	const items = Array.isArray(invoice.items) ? invoice.items : [];
 	if (!items.length) {
 		return '<div class="r-row"><span>Chưa có món</span><span></span></div>';
@@ -487,7 +673,7 @@ function buildItemsTableHtml(invoice, tpl) {
 	);
 }
 
-function buildItemsListHtml(invoice, tpl) {
+function buildItemsListHtml(invoice, tpl, copy = 'customer') {
 	const items = Array.isArray(invoice.items) ? invoice.items : [];
 	if (!items.length) {
 		return '<div class="r-row"><span>Chưa có món</span><span></span></div>';
@@ -499,10 +685,10 @@ function buildItemsListHtml(invoice, tpl) {
 			item.mainCustomer != null ? item.mainCustomer : item.unitCustomer || 0;
 		const subParts = [];
 		if (item.variantLabel) subParts.push(item.variantLabel);
-		if (tpl.showUnit && item.unit) subParts.push(item.unit);
+		if (copy !== 'kitchen' && tpl.showUnit && item.unit) subParts.push(item.unit);
 		if (tpl.showItemNote && item.note) subParts.push(item.note);
 		const sub = subParts.length
-			? `<div style="font-size:9px;color:#444">${escapeHtml(subParts.join(' · '))}</div>`
+			? `<div style="font-size:9px;color:#444">${escapeHtml(copy === 'kitchen' ? `Ghi chú: ${subParts.join(' · ')}` : subParts.join(' · '))}</div>`
 			: '';
 		const toppings =
 			tpl.showToppings && Array.isArray(item.toppings) ? item.toppings : [];
@@ -512,9 +698,15 @@ function buildItemsListHtml(invoice, tpl) {
 					`<div style="font-size:9px;color:#444">+ ${escapeHtml(topping.name)} ×${Math.max(1, Number(topping.quantity) || 1)}</div>`,
 			)
 			.join('');
-		lines.push(
-			`<div style="padding:2px 0"><div class="r-row" style="padding:0"><span><b>${escapeHtml(item.name)}</b> ×${qty}</span><b>${formatVnd(mainCustomer * qty)}</b></div>${sub}${toppingLines}</div>`,
-		);
+		if (copy === 'kitchen') {
+			lines.push(
+				`<div style="padding:2px 0"><div class="r-row" style="padding:0"><span><b>${escapeHtml(item.name)}</b> ×${qty}</span></div>${sub}${toppingLines}</div>`,
+			);
+		} else {
+			lines.push(
+				`<div style="padding:2px 0"><div class="r-row" style="padding:0"><span><b>${escapeHtml(item.name)}</b> ×${qty}</span><b>${formatVnd(mainCustomer * qty)}</b></div>${sub}${toppingLines}</div>`,
+			);
+		}
 	}
 	return `<div class="tpl-items-list">${lines.join('')}</div>`;
 }
@@ -551,6 +743,7 @@ function buildTokenValues(template, invoice, copy) {
 	const tpl = normalizeReceiptTemplate(template);
 	const shop = invoice.shopSnapshot || {};
 	const isCustomer = copy === 'customer';
+	const isKitchen = copy === 'kitchen';
 	const printTime = formatReceiptDateTime(new Date().toISOString());
 	const items = Array.isArray(invoice.items) ? invoice.items : [];
 	const totalQuantity = items.reduce(
@@ -565,8 +758,12 @@ function buildTokenValues(template, invoice, copy) {
 		shopName: shop.name || invoice.shopName || 'BẢO MINH LEGACY',
 		shopAddress: shop.address || invoice.shopAddress || '',
 		shopPhone: shop.phone || invoice.shopPhone || '',
-		copyLabel: isCustomer ? 'LIÊN 1 · GIAO KHÁCH' : 'LIÊN 2 · LƯU QUẦY',
-		title: isCustomer ? tpl.customerTitle : tpl.shopTitle,
+		copyLabel: copyLabelFor(copy),
+		title: isKitchen
+			? tpl.kitchenTitle
+			: isCustomer
+				? tpl.customerTitle
+				: tpl.shopTitle,
 		code: invoice.code || invoice.localCode || '—',
 		kiotvietCode: kiotvietCode || '—',
 		tableName: invoice.tableName || '—',
@@ -593,13 +790,37 @@ function buildTokenValues(template, invoice, copy) {
 	};
 }
 
+export function customHtmlFieldForCopy(copy) {
+	if (copy === 'kitchen') return 'customHtmlKitchen';
+	if (copy === 'shop') return 'customHtmlShop';
+	return 'customHtmlCustomer';
+}
+
+/**
+ * Return the admin-defined HTML for one copy (customer / shop / kitchen).
+ * Empty string means that copy uses the standard K80 React template.
+ */
+export function customHtmlForCopy(template, copy = 'customer') {
+	const source = template && typeof template === 'object' ? template : {};
+	const field = customHtmlFieldForCopy(copy);
+	const limit = MAX_HTML_LENGTH;
+	if (typeof source[field] === 'string') {
+		return source[field].trim().slice(0, limit);
+	}
+	// Tương thích cấu hình cũ: customHtml dùng chung cho liên khách & liên quầy.
+	if (copy !== 'kitchen' && typeof source.customHtml === 'string') {
+		return source.customHtml.trim().slice(0, limit);
+	}
+	return '';
+}
+
 /**
  * Render admin-defined HTML receipt for a given invoice/copy.
- * Returns "" when no custom template is configured or sanitization yields nothing.
+ * Returns "" when no custom template is configured for that copy or sanitization yields nothing.
  */
-export function renderCustomReceiptHtml(template, invoice, copy) {
+export function renderCustomReceiptHtml(template, invoice, copy = 'customer') {
 	const tpl = normalizeReceiptTemplate(template);
-	const customHtml = String(tpl.customHtml || '').trim();
+	const customHtml = customHtmlForCopy(tpl, copy);
 	if (!customHtml || !invoice) return '';
 	const clean = sanitizeCustomTemplateHtml(customHtml);
 	if (!clean.trim()) return '';
@@ -625,8 +846,8 @@ export function renderCustomReceiptHtml(template, invoice, copy) {
 			const holder = doc.createElement('div');
 			holder.innerHTML =
 				key === 'itemsTable'
-					? buildItemsTableHtml(invoice, tpl)
-					: buildItemsListHtml(invoice, tpl);
+					? buildItemsTableHtml(invoice, tpl, copy)
+					: buildItemsListHtml(invoice, tpl, copy);
 			while (holder.firstChild) parent.insertBefore(holder.firstChild, token);
 			parent.removeChild(token);
 		} else if (key === 'shopQr' || key === 'shopQrOnly') {
@@ -649,7 +870,9 @@ export function renderCustomReceiptHtml(template, invoice, copy) {
 
 	// Mẫu HTML tùy chỉnh chưa có token QR (hoặc ảnh QR): tự chèn QR Shopee theo cấu hình
 	// "Hiển thị QR trên hóa đơn" để mọi mẫu đã lưu trước đây cũng có QR khi in.
+	// Phiếu bếp không tự chèn QR (chỉ chèn khi mẫu có token shopQr/shopQrOnly).
 	if (
+		copy !== 'kitchen' &&
 		tpl.showShopQr &&
 		tpl.shopQrImage &&
 		!root.querySelector('.r-shop-qr, img')

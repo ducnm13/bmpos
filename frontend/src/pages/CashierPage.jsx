@@ -7,6 +7,7 @@ import {
 	getRememberLoginPreference,
 	setAdminToken,
 } from "../api.js";
+import { hasAdminPageAccess } from "../utils/permissions.js";
 import {
 	buildCategoryMap,
 	calcTotals,
@@ -1804,6 +1805,7 @@ export default function CashierPage({ onChangeServer }) {
 							: user.role === "manager"
 								? "Quản lý"
 								: "Nhân viên ca"),
+					permissions: user.permissions || result?.permissions || {},
 				});
 			})
 			.catch(() => {
@@ -1847,6 +1849,7 @@ export default function CashierPage({ onChangeServer }) {
 						"Người dùng",
 					role: user.role || result.role || "staff",
 					roleLabel: user.roleLabel || result.roleLabel || "Người dùng",
+					permissions: user.permissions || result.permissions || {},
 				});
 				setLoginPassword("");
 			} catch (error) {
@@ -1916,13 +1919,16 @@ export default function CashierPage({ onChangeServer }) {
 	const openPrinterGate = useCallback(() => {
 		setPrinterGatePassword("");
 		setPrinterGateError("");
-		if (currentUser?.role === "admin") {
+		const allowed =
+			currentUser?.role === "admin" ||
+			Boolean(currentUser?.permissions?.["printer.manage"]);
+		if (allowed) {
 			setPrinterGateOpen(false);
 			setPrinterOpen(true);
 			return;
 		}
 		setPrinterGateOpen(true);
-	}, [currentUser?.role]);
+	}, [currentUser?.role, currentUser?.permissions]);
 
 	const closePrinterGate = useCallback(() => {
 		if (printerGateBusy) return;
@@ -2314,36 +2320,38 @@ export default function CashierPage({ onChangeServer }) {
 									<IconReceipt size={19} />
 									<span>Báo cáo cuối ngày</span>
 								</button>
-								{currentUser.role !== "staff" ? (
-									<>
-										<button
-											type="button"
-											role="menuitem"
-											className="pos-menu-item"
-											onClick={() => handleMenuNavigate("/admin/settings")}
-										>
-											<IconSettings size={19} />
-											<span>Thiết lập chung</span>
-										</button>
-										<button
-											type="button"
-											role="menuitem"
-											className="pos-menu-item"
-											onClick={handleMenuPrinter}
-										>
-											<IconPrint size={19} />
-											<span>Thiết lập máy in</span>
-										</button>
-										<button
-											type="button"
-											role="menuitem"
-											className="pos-menu-item"
-											onClick={() => handleMenuNavigate("/admin")}
-										>
-											<IconUsers size={19} />
-											<span>Quản trị</span>
-										</button>
-									</>
+								{currentUser.permissions?.["settings.manage"] ? (
+									<button
+										type="button"
+										role="menuitem"
+										className="pos-menu-item"
+										onClick={() => handleMenuNavigate("/admin/settings")}
+									>
+										<IconSettings size={19} />
+										<span>Thiết lập chung</span>
+									</button>
+								) : null}
+								{currentUser.permissions?.["printer.manage"] ? (
+									<button
+										type="button"
+										role="menuitem"
+										className="pos-menu-item"
+										onClick={handleMenuPrinter}
+									>
+										<IconPrint size={19} />
+										<span>Thiết lập máy in</span>
+									</button>
+								) : null}
+								{hasAdminPageAccess(currentUser) ? (
+									<button
+										type="button"
+										role="menuitem"
+										className="pos-menu-item"
+										onClick={() => handleMenuNavigate("/admin")}
+									>
+										<IconUsers size={19} />
+										<span>Quản trị</span>
+									</button>
 								) : null}
 								<button
 									type="button"
@@ -2984,7 +2992,7 @@ export default function CashierPage({ onChangeServer }) {
 						<IconPin size={14} /> {settings.branchName || settings.shopName}
 					</span>
 					<span className="footer-sep" />
-					<span className="footer-version">Phiên bản v2.1.6</span>
+					<span className="footer-version">Phiên bản v2.1.7</span>
 
 					{/* <span className="footer-sep" /> */}
 					{/* <button

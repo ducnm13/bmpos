@@ -81,8 +81,12 @@ const DEFAULT_CONFIG = {
 			"Quét mã VietQR để thanh toán. Nội dung chuyển khoản ghi mã đơn hàng.",
 		qrLabel: "VIETQR · QUÉT ĐỂ THANH TOÁN",
 		footerText: "BẢO MINH LEGACY",
-		// Mẫu HTML tùy chỉnh (soạn trong trình chỉnh sửa mẫu in); rỗng = dùng mẫu K80 tiêu chuẩn.
+		// Mẫu HTML tùy chỉnh theo từng liên (soạn trong trình chỉnh sửa mẫu in).
+		// customHtml giữ lại để tương thích cũ (phản chiếu mẫu liên khách).
 		customHtml: "",
+		customHtmlCustomer: "",
+		customHtmlShop: "",
+		customHtmlKitchen: "",
 		// QR Shopee / QR bán hàng in trong hóa đơn (liên khách & liên quầy).
 		showShopQr: true,
 		shopQrImage: "/shop-qr.png",
@@ -286,6 +290,9 @@ const RECEIPT_TEXT_FIELDS = {
 	qrLabel: 120,
 	footerText: 120,
 	customHtml: 30000,
+	customHtmlCustomer: 30000,
+	customHtmlShop: 30000,
+	customHtmlKitchen: 30000,
 	shopQrImage: 500000,
 	shopQrTitle: 80,
 	shopQrSubtitle: 200,
@@ -306,6 +313,16 @@ function normalizeReceiptTemplate(raw) {
 	const source = raw && typeof raw === "object" ? raw : {};
 	const base = DEFAULT_CONFIG.receipt;
 	const receipt = {};
+	const htmlLimit = RECEIPT_TEXT_FIELDS.customHtml;
+	const legacyHtml =
+		typeof source.customHtml === "string"
+			? source.customHtml.trim().slice(0, htmlLimit)
+			: "";
+	const readHtml = (key, fallback) => {
+		const value = source[key];
+		if (typeof value !== "string") return fallback;
+		return value.trim().slice(0, RECEIPT_TEXT_FIELDS[key] || htmlLimit);
+	};
 
 	for (const key of Object.keys(base)) {
 		if (typeof base[key] === "boolean") {
@@ -313,12 +330,22 @@ function normalizeReceiptTemplate(raw) {
 				source[key] === undefined ? base[key] : Boolean(source[key]);
 			continue;
 		}
-		if (key === "customHtml") {
+		if (
+			key === "customHtml" ||
+			key === "customHtmlCustomer" ||
+			key === "customHtmlShop" ||
+			key === "customHtmlKitchen"
+		) {
 			// Giữ nguyên HTML (không gộp khoảng trắng) để trình soạn mẫu in hoạt động đúng.
-			receipt.customHtml =
-				typeof source.customHtml === "string"
-					? source.customHtml.trim().slice(0, RECEIPT_TEXT_FIELDS.customHtml)
-					: "";
+			if (key === "customHtmlCustomer") {
+				receipt.customHtmlCustomer = readHtml(key, legacyHtml);
+			} else if (key === "customHtmlShop") {
+				receipt.customHtmlShop = readHtml(key, legacyHtml);
+			} else if (key === "customHtmlKitchen") {
+				receipt.customHtmlKitchen = readHtml(key, "");
+			} else {
+				receipt.customHtml = legacyHtml;
+			}
 			continue;
 		}
 		if (key === "shopQrImage") {
@@ -336,6 +363,9 @@ function normalizeReceiptTemplate(raw) {
 				? value.replace(/\s+/g, " ").trim().slice(0, limit)
 				: base[key];
 	}
+
+	// Tương thích cũ: customHtml phản chiếu mẫu liên khách.
+	receipt.customHtml = receipt.customHtmlCustomer || "";
 
 	return receipt;
 }
@@ -391,7 +421,12 @@ function normalizeMarkupByCategory(raw) {
 }
 
 function normalizeConfig(raw) {
-	const config = deepMergeConfig(DEFAULT_CONFIG, raw);
+	const rawSource = raw && typeof raw === "object" ? raw : {};
+	const rawReceipt =
+		rawSource.receipt && typeof rawSource.receipt === "object"
+			? rawSource.receipt
+			: {};
+	const config = deepMergeConfig(DEFAULT_CONFIG, rawSource);
 	config.markupPercent = clamp(toNumber(config.markupPercent, 10), 0, 200);
 	config.markupByCategory = normalizeMarkupByCategory(config.markupByCategory);
 	config.scaleDiscount = Boolean(config.scaleDiscount);
@@ -412,7 +447,7 @@ function normalizeConfig(raw) {
 		config.kiotviet.soldById == null
 			? null
 			: toNumber(config.kiotviet.soldById, 0) || null;
-	config.receipt = normalizeReceiptTemplate(config.receipt);
+	config.receipt = normalizeReceiptTemplate(rawReceipt);
 	config.bank = normalizeBankConfig(config.bank);
 	config.posMenuMode = config.posMenuMode === "selected" ? "selected" : "all";
 	config.posVisibleCategoryIds = [
@@ -2253,6 +2288,158 @@ const USER_ROLE_LABELS = {
 };
 const AUTH_SECRET_SETTING_KEY = "auth_secret";
 
+// Danh sách chức năng có thể bật/tắt theo từng tài khoản (admin luôn có toàn quyền).
+// defaultRoles: vai trò mặc định được bật chức năng đó khi chưa có tùy chỉnh riêng.
+const PERMISSION_DEFS = [
+	{
+		key: "overview.view",
+		group: "Tổng quan & hóa đơn",
+		label: "Xem tổng quan kinh doanh",
+		description: "Trang Tổng quan: KPI doanh thu, hóa đơn trong tháng và cấu hình nhanh.",
+		defaultRoles: [],
+	},
+	{
+		key: "invoices.view",
+		group: "Tổng quan & hóa đơn",
+		label: "Xem hóa đơn & xuất báo cáo",
+		description: "Mở trang Quản lý hóa đơn, xem thống kê tháng và xuất file CSV.",
+		defaultRoles: ["manager"],
+	},
+	{
+		key: "invoices.delete",
+		group: "Tổng quan & hóa đơn",
+		label: "Hủy hóa đơn (xóa mềm)",
+		description: "Hủy hóa đơn khỏi doanh thu nhưng vẫn giữ dữ liệu để đối soát (cần quyền xem hóa đơn).",
+		defaultRoles: ["manager"],
+	},
+	{
+		key: "invoices.push",
+		group: "Tổng quan & hóa đơn",
+		label: "Đẩy hóa đơn lên KiotViet",
+		description: "Đẩy thủ công hóa đơn đang chờ đồng bộ lên KiotViet FNB (cần quyền xem hóa đơn).",
+		defaultRoles: ["manager"],
+	},
+	{
+		key: "invoices.restore",
+		group: "Tổng quan & hóa đơn",
+		label: "Khôi phục hóa đơn đã hủy",
+		description: "Khôi phục hóa đơn đã xóa mềm trở lại báo cáo doanh thu (cần quyền xem hóa đơn).",
+		defaultRoles: [],
+	},
+	{
+		key: "inventory.view",
+		group: "Vận hành",
+		label: "Xem tồn kho",
+		description: "Xem danh sách món và tình trạng tồn kho hiện tại.",
+		defaultRoles: [],
+	},
+	{
+		key: "inventory.edit",
+		group: "Vận hành",
+		label: "Cập nhật tồn kho",
+		description: "Theo dõi, sửa số lượng tồn kho và ngừng theo dõi món.",
+		defaultRoles: [],
+	},
+	{
+		key: "customer_display.manage",
+		group: "Vận hành",
+		label: "Quản lý màn hình khách",
+		description: "Xem, tải lên và xóa ảnh chờ / ảnh đơn hàng trên màn hình phụ.",
+		defaultRoles: [],
+	},
+	{
+		key: "settings.manage",
+		group: "Cấu hình & máy in",
+		label: "Thiết lập chung",
+		description: "Cấu hình giá, thông tin quán, bàn/thẻ, khuyến mãi, ngân hàng, món hiển thị và KiotViet.",
+		defaultRoles: [],
+	},
+	{
+		key: "templates.manage",
+		group: "Cấu hình & máy in",
+		label: "Chỉnh sửa mẫu in K80",
+		description: "Mở trình chỉnh sửa mẫu in 3 liên K80 và báo cáo cuối ngày.",
+		defaultRoles: [],
+	},
+	{
+		key: "printer.manage",
+		group: "Cấu hình & máy in",
+		label: "Cài đặt máy in K80",
+		description: "Mở Cài đặt máy in trên quầy thu ngân / trang quản trị và đổi máy chủ POS.",
+		defaultRoles: [],
+	},
+	{
+		key: "users.manage",
+		group: "Quản trị hệ thống",
+		label: "Quản lý người dùng",
+		description: "Thêm, sửa, khóa/mở khóa hoặc xóa tài khoản (không quản lý tài khoản quản trị viên).",
+		defaultRoles: [],
+	},
+	{
+		key: "permissions.manage",
+		group: "Quản trị hệ thống",
+		label: "Phân quyền người dùng",
+		description: "Bật/tắt quyền từng chức năng cho tài khoản. Chỉ quản trị viên mới có quyền này.",
+		defaultRoles: [],
+		adminOnly: true,
+	},
+];
+const ALL_PERMISSION_KEYS = PERMISSION_DEFS.map(def => def.key);
+const PERMISSION_DEF_BY_KEY = new Map(PERMISSION_DEFS.map(def => [def.key, def]));
+
+function roleDefaultPermissions(role) {
+	const result = {};
+	const safeRole = AUTH_ROLES.includes(role) ? role : "staff";
+	for (const def of PERMISSION_DEFS) {
+		if (safeRole === "admin") result[def.key] = true;
+		else if (def.adminOnly) result[def.key] = false;
+		else result[def.key] = (def.defaultRoles || []).includes(safeRole);
+	}
+	return result;
+}
+
+function normalizePermissionOverrides(raw) {
+	let source = raw;
+	if (typeof source === "string") {
+		try {
+			source = JSON.parse(source);
+		} catch (_error) {
+			source = null;
+		}
+	}
+	const result = {};
+	if (!source || typeof source !== "object" || Array.isArray(source)) {
+		return result;
+	}
+	for (const def of PERMISSION_DEFS) {
+		if (def.adminOnly) continue;
+		if (typeof source[def.key] === "boolean") {
+			result[def.key] = source[def.key];
+		}
+	}
+	return result;
+}
+
+function effectivePermissionsForUser(user) {
+	const defaults = roleDefaultPermissions(user && user.role);
+	if (user && user.role === "admin") return defaults;
+	const overrides = normalizePermissionOverrides(user && user.permissions);
+	const result = {};
+	for (const def of PERMISSION_DEFS) {
+		if (def.adminOnly) {
+			result[def.key] = false;
+			continue;
+		}
+		result[def.key] = Object.prototype.hasOwnProperty.call(
+			overrides,
+			def.key,
+		)
+			? overrides[def.key]
+			: defaults[def.key];
+	}
+	return result;
+}
+
 function roleLabel(role) {
 	return USER_ROLE_LABELS[role] || "Người dùng";
 }
@@ -2267,6 +2454,11 @@ function publicUser(user) {
 		roleLabel: roleLabel(user.role),
 		isActive: Boolean(user.isActive),
 		note: String(user.note || ""),
+		permissions: effectivePermissionsForUser(user),
+		permissionOverrides:
+			user.role === "admin"
+				? {}
+				: normalizePermissionOverrides(user.permissions),
 		lastLoginAt: user.lastLoginAt || null,
 		createdAt: user.createdAt || null,
 		updatedAt: user.updatedAt || null,
@@ -2445,6 +2637,7 @@ function attachAuth(req, user, remember = false) {
 		username: user.username,
 		displayName: user.displayName,
 		roleLabel: roleLabel(user.role),
+		permissions: effectivePermissionsForUser(user),
 		remember: remember === true,
 	};
 	req.authUser = user;
@@ -2479,6 +2672,17 @@ async function optionalAuth(req, _res, next) {
 	next();
 }
 
+function hasPermission(req, key) {
+	if (!req || !req.auth) return false;
+	if (req.auth.role === "admin") return true;
+	if (String(key || "").startsWith("permissions.")) return false;
+	return Boolean(req.auth.permissions && req.auth.permissions[key]);
+}
+
+function hasAnyPermission(req, keys) {
+	return (keys || []).some(key => hasPermission(req, key));
+}
+
 function requireRoles(...roles) {
 	return (req, res, next) => {
 		requireAuth(req, res, () => {
@@ -2495,8 +2699,20 @@ function requireRoles(...roles) {
 	};
 }
 
-const requireAdmin = requireRoles("admin");
-const requireManagement = requireRoles("admin", "manager");
+function requirePermission(...keys) {
+	return (req, res, next) => {
+		requireAuth(req, res, () => {
+			if (!hasAnyPermission(req, keys)) {
+				return res.status(403).json({
+					error: "Tài khoản chưa được cấp quyền sử dụng chức năng này.",
+				});
+			}
+			next();
+		});
+	};
+}
+
+const requireAdmin = requirePermission("permissions.manage");
 
 function auditActor(req) {
 	const auth = req && req.auth;
@@ -2558,7 +2774,11 @@ function publicConfig() {
 	};
 }
 
-function adminSettingsPayload(role = "admin") {
+function adminSettingsPayload(auth = null) {
+	const canManageSettings =
+		!auth ||
+		auth.role === "admin" ||
+		Boolean(auth.permissions && auth.permissions["settings.manage"]);
 	const base = {
 		shopName: config.shopName,
 		shopAddress: config.shopAddress,
@@ -2572,8 +2792,8 @@ function adminSettingsPayload(role = "admin") {
 		bank: publicBankConfig(),
 		database: db.status(),
 	};
-	if (role !== "admin") {
-		// Quyền quản lý chỉ cần thông tin hiển thị, không trả về cấu hình KiotViet/credential.
+	if (!canManageSettings) {
+		// Không có quyền thiết lập: chỉ trả thông tin hiển thị cơ bản, không lộ cấu hình KiotViet/credential.
 		return {
 			...base,
 			kiotviet: {
@@ -2898,7 +3118,7 @@ app.get("/api/customer-display/image/:kind/:id", (req, res) => {
 	});
 });
 
-app.get("/api/admin/customer-display", requireAdmin, (_req, res) => {
+app.get("/api/admin/customer-display", requirePermission("customer_display.manage"), (_req, res) => {
 	res.setHeader("Cache-Control", "no-store");
 	res.json({ images: publicCustomerImages() });
 });
@@ -2909,7 +3129,7 @@ app.post(
 		type: ["image/png", "image/jpeg", "image/webp", "image/gif"],
 		limit: CUSTOMER_IMAGE_MAX_BYTES,
 	}),
-	requireAdmin,
+	requirePermission("customer_display.manage"),
 	async (req, res) => {
 		try {
 			const kind = String(req.params.kind || "");
@@ -2969,7 +3189,7 @@ app.post(
 
 app.delete(
 	"/api/admin/customer-display/:kind/images/:id",
-	requireAdmin,
+	requirePermission("customer_display.manage"),
 	async (req, res) => {
 		try {
 			const kind = String(req.params.kind || "");
@@ -3325,7 +3545,7 @@ function validateDisplayName(raw) {
 	return { value: displayName };
 }
 
-app.get("/api/admin/users", requireAdmin, async (_req, res) => {
+app.get("/api/admin/users", requirePermission("users.manage"), async (_req, res) => {
 	try {
 		const users = await db.listUsers();
 		res.json({ ok: true, users: users.map(publicUser), database: db.status() });
@@ -3334,7 +3554,7 @@ app.get("/api/admin/users", requireAdmin, async (_req, res) => {
 	}
 });
 
-app.post("/api/admin/users", requireAdmin, async (req, res) => {
+app.post("/api/admin/users", requirePermission("users.manage"), async (req, res) => {
 	try {
 		const body = req.body || {};
 		const usernameCheck = validateLoginUsername(body.username);
@@ -3352,6 +3572,11 @@ app.post("/api/admin/users", requireAdmin, async (req, res) => {
 		const roleCheck = validateUserRole(body.role);
 		if (roleCheck.error) {
 			return res.status(400).json({ error: roleCheck.error });
+		}
+		if (roleCheck.value === "admin" && req.auth.role !== "admin") {
+			return res.status(403).json({
+				error: "Chỉ quản trị viên mới có thể tạo tài khoản quản trị viên.",
+			});
 		}
 		const existing = await db.getUserByUsername(usernameCheck.value);
 		if (existing) {
@@ -3387,12 +3612,17 @@ app.post("/api/admin/users", requireAdmin, async (req, res) => {
 	}
 });
 
-app.put("/api/admin/users/:id", requireAdmin, async (req, res) => {
+app.put("/api/admin/users/:id", requirePermission("users.manage"), async (req, res) => {
 	try {
 		const id = Number(req.params.id);
 		const existing = await db.getUserById(id, { includeSecret: true });
 		if (!existing) {
 			return res.status(404).json({ error: "Không tìm thấy người dùng." });
+		}
+		if (existing.role === "admin" && req.auth.role !== "admin") {
+			return res.status(403).json({
+				error: "Chỉ quản trị viên mới có thể sửa tài khoản quản trị viên.",
+			});
 		}
 		const body = req.body || {};
 		const patch = {};
@@ -3417,6 +3647,11 @@ app.put("/api/admin/users/:id", requireAdmin, async (req, res) => {
 		if (body.role !== undefined) {
 			const check = validateUserRole(body.role);
 			if (check.error) return res.status(400).json({ error: check.error });
+			if (check.value === "admin" && req.auth.role !== "admin") {
+				return res.status(403).json({
+					error: "Chỉ quản trị viên mới có thể cấp vai trò quản trị viên.",
+				});
+			}
 			patch.role = check.value;
 		}
 		if (body.isActive !== undefined) patch.isActive = Boolean(body.isActive);
@@ -3481,12 +3716,17 @@ app.put("/api/admin/users/:id", requireAdmin, async (req, res) => {
 	}
 });
 
-app.delete("/api/admin/users/:id", requireAdmin, async (req, res) => {
+app.delete("/api/admin/users/:id", requirePermission("users.manage"), async (req, res) => {
 	try {
 		const id = Number(req.params.id);
 		const existing = await db.getUserById(id);
 		if (!existing) {
 			return res.status(404).json({ error: "Không tìm thấy người dùng." });
+		}
+		if (existing.role === "admin" && req.auth.role !== "admin") {
+			return res.status(403).json({
+				error: "Chỉ quản trị viên mới có thể xóa tài khoản quản trị viên.",
+			});
 		}
 		if (existing.id === req.auth.id) {
 			return res.status(400).json({
@@ -3519,15 +3759,106 @@ app.delete("/api/admin/users/:id", requireAdmin, async (req, res) => {
 	}
 });
 
-/* ------------------------- Admin settings ------------------------ */
-
-app.get("/api/admin/settings", requireManagement, (req, res) => {
-	res.json(adminSettingsPayload(req.auth.role));
+app.get("/api/admin/permissions", requireAdmin, async (_req, res) => {
+	try {
+		const users = await db.listUsers();
+		res.json({
+			ok: true,
+			permissions: PERMISSION_DEFS,
+			roleDefaults: {
+				admin: roleDefaultPermissions("admin"),
+				manager: roleDefaultPermissions("manager"),
+				staff: roleDefaultPermissions("staff"),
+			},
+			users: users.map(publicUser),
+			database: db.status(),
+		});
+	} catch (error) {
+		res.status(500).json({ error: error.message });
+	}
 });
 
-app.put("/api/admin/settings", requireAdmin, async (req, res) => {
+app.put("/api/admin/users/:id/permissions", requireAdmin, async (req, res) => {
+	try {
+		const id = Number(req.params.id);
+		const existing = await db.getUserById(id, { includeSecret: true });
+		if (!existing) {
+			return res.status(404).json({ error: "Không tìm thấy người dùng." });
+		}
+		if (existing.role === "admin") {
+			return res.status(400).json({
+				error: "Quản trị viên luôn có toàn bộ quyền, không thể tắt/mở quyền.",
+			});
+		}
+		const body = req.body || {};
+		let nextOverrides = null;
+		if (body.reset === true) {
+			nextOverrides = {};
+		} else if (body.overrides !== undefined) {
+			if (
+				!body.overrides ||
+				typeof body.overrides !== "object" ||
+				Array.isArray(body.overrides)
+			) {
+				return res.status(400).json({ error: "Danh sách quyền không hợp lệ." });
+			}
+			const normalized = {};
+			for (const [key, value] of Object.entries(body.overrides)) {
+				const def = PERMISSION_DEF_BY_KEY.get(key);
+				if (!def || def.adminOnly) continue;
+				if (typeof value !== "boolean") {
+					return res.status(400).json({
+						error: `Giá trị quyền "${key}" phải là bật hoặc tắt.`,
+					});
+				}
+				normalized[key] = value;
+			}
+			nextOverrides = normalized;
+		} else {
+			return res.status(400).json({ error: "Thiếu danh sách quyền cần cập nhật." });
+		}
+		const updated = await db.updateUser(existing.id, {
+			permissions: nextOverrides,
+		});
+		appendAdminAudit({
+			action: "user.permissions",
+			role: req.auth.role,
+			targetUserId: updated.id,
+			targetUsername: updated.username,
+			targetRole: updated.role,
+			reset: body.reset === true,
+			overrides: normalizePermissionOverrides(updated.permissions),
+			...auditClient(req),
+		});
+		res.json({
+			ok: true,
+			user: publicUser(updated),
+			users: (await db.listUsers()).map(publicUser),
+		});
+	} catch (error) {
+		res.status(500).json({ error: error.message });
+	}
+});
+
+/* ------------------------- Admin settings ------------------------ */
+
+app.get("/api/admin/settings", requirePermission(...ALL_PERMISSION_KEYS), (req, res) => {
+	res.json(adminSettingsPayload(req.auth));
+});
+
+app.put("/api/admin/settings", requireAuth, async (req, res) => {
 	try {
 		const body = req.body || {};
+		const bodyKeys = Object.keys(body);
+		const canManageSettings = hasPermission(req, "settings.manage");
+		const canManageTemplates = hasPermission(req, "templates.manage");
+		const onlyReceipt =
+			bodyKeys.length > 0 && bodyKeys.every(key => key === "receipt");
+		if (!canManageSettings && !(canManageTemplates && onlyReceipt)) {
+			return res.status(403).json({
+				error: "Tài khoản chưa được cấp quyền sử dụng chức năng này.",
+			});
+		}
 		const patch = { kiotviet: {} };
 
 		if (body.markupPercent !== undefined) {
@@ -3592,10 +3923,19 @@ app.put("/api/admin/settings", requireAdmin, async (req, res) => {
 		if (body.demoMode !== undefined) patch.demoMode = Boolean(body.demoMode);
 
 		if (body.receipt && typeof body.receipt === "object") {
-			patch.receipt = normalizeReceiptTemplate({
-				...config.receipt,
-				...body.receipt,
-			});
+			const receiptSource = { ...config.receipt, ...body.receipt };
+			// Tương thích máy khách cũ chỉ gửi customHtml (dùng chung liên khách + liên quầy).
+			if (
+				body.receipt.customHtml !== undefined &&
+				body.receipt.customHtmlCustomer === undefined &&
+				body.receipt.customHtmlShop === undefined &&
+				body.receipt.customHtmlKitchen === undefined
+			) {
+				receiptSource.customHtmlCustomer = body.receipt.customHtml;
+				receiptSource.customHtmlShop = body.receipt.customHtml;
+				receiptSource.customHtmlKitchen = "";
+			}
+			patch.receipt = normalizeReceiptTemplate(receiptSource);
 		}
 
 		const nextAdminPassword =
@@ -3708,7 +4048,7 @@ app.put("/api/admin/settings", requireAdmin, async (req, res) => {
 
 		res.json({
 			ok: true,
-			settings: adminSettingsPayload(),
+			settings: adminSettingsPayload(req.auth),
 			config: publicConfig(),
 			// Nếu admin vừa đổi mật khẩu của chính tài khoản đang đăng nhập thì cấp token mới.
 			...(nextToken ? { token: nextToken } : {}),
@@ -3721,11 +4061,11 @@ app.put("/api/admin/settings", requireAdmin, async (req, res) => {
 
 /* ------------------------ Admin: tables/bank --------------------- */
 
-app.get("/api/admin/database", requireAdmin, (_req, res) => {
+app.get("/api/admin/database", requirePermission("settings.manage"), (_req, res) => {
 	res.json({ database: db.status() });
 });
 
-app.get("/api/admin/tables", requireAdmin, async (_req, res) => {
+app.get("/api/admin/tables", requirePermission("settings.manage"), async (_req, res) => {
 	try {
 		res.json({ tables: await db.listTables({ includeInactive: true }) });
 	} catch (error) {
@@ -3733,7 +4073,7 @@ app.get("/api/admin/tables", requireAdmin, async (_req, res) => {
 	}
 });
 
-app.post("/api/admin/tables", requireAdmin, async (req, res) => {
+app.post("/api/admin/tables", requirePermission("settings.manage"), async (req, res) => {
 	try {
 		const body = req.body || {};
 		const name = String(body.name || "").trim();
@@ -3766,7 +4106,7 @@ app.post("/api/admin/tables", requireAdmin, async (req, res) => {
 	}
 });
 
-app.put("/api/admin/tables/:id", requireAdmin, async (req, res) => {
+app.put("/api/admin/tables/:id", requirePermission("settings.manage"), async (req, res) => {
 	try {
 		const body = req.body || {};
 		const table = await db.updateTable(req.params.id, {
@@ -3786,7 +4126,7 @@ app.put("/api/admin/tables/:id", requireAdmin, async (req, res) => {
 	}
 });
 
-app.delete("/api/admin/tables/:id", requireAdmin, async (req, res) => {
+app.delete("/api/admin/tables/:id", requirePermission("settings.manage"), async (req, res) => {
 	try {
 		const removed = await db.deleteTable(req.params.id);
 		if (!removed)
@@ -3797,11 +4137,11 @@ app.delete("/api/admin/tables/:id", requireAdmin, async (req, res) => {
 	}
 });
 
-app.get("/api/admin/bank", requireAdmin, (_req, res) => {
+app.get("/api/admin/bank", requirePermission("settings.manage"), (_req, res) => {
 	res.json({ bank: bankConfig, vietqrReady: vietQrEnabled() });
 });
 
-app.put("/api/admin/bank", requireAdmin, async (req, res) => {
+app.put("/api/admin/bank", requirePermission("settings.manage"), async (req, res) => {
 	try {
 		const saved = await saveBankConfig(req.body || {});
 		res.json({ ok: true, bank: saved, public: publicBankConfig() });
@@ -3812,7 +4152,7 @@ app.put("/api/admin/bank", requireAdmin, async (req, res) => {
 
 /* ------------------- Admin: nhóm món hiển thị -------------------- */
 
-app.get("/api/admin/menu-visibility", requireAdmin, async (_req, res) => {
+app.get("/api/admin/menu-visibility", requirePermission("settings.manage"), async (_req, res) => {
 	try {
 		res.json(await buildMenuVisibilityView());
 	} catch (error) {
@@ -3820,7 +4160,7 @@ app.get("/api/admin/menu-visibility", requireAdmin, async (_req, res) => {
 	}
 });
 
-app.put("/api/admin/menu-visibility", requireAdmin, async (req, res) => {
+app.put("/api/admin/menu-visibility", requirePermission("settings.manage"), async (req, res) => {
 	try {
 		const body = req.body || {};
 		const mode = body.mode === "selected" ? "selected" : "all";
@@ -3852,7 +4192,7 @@ app.put("/api/admin/menu-visibility", requireAdmin, async (req, res) => {
 	}
 });
 
-app.get("/api/admin/promos", requireAdmin, async (_req, res) => {
+app.get("/api/admin/promos", requirePermission("settings.manage"), async (_req, res) => {
 	try {
 		res.json({ promos: await db.listPromos() });
 	} catch (error) {
@@ -3860,7 +4200,7 @@ app.get("/api/admin/promos", requireAdmin, async (_req, res) => {
 	}
 });
 
-app.post("/api/admin/promos", requireAdmin, async (req, res) => {
+app.post("/api/admin/promos", requirePermission("settings.manage"), async (req, res) => {
 	try {
 		const body = req.body || {};
 		const code = String(body.code || "")
@@ -3880,7 +4220,7 @@ app.post("/api/admin/promos", requireAdmin, async (req, res) => {
 	}
 });
 
-app.put("/api/admin/promos/:id", requireAdmin, async (req, res) => {
+app.put("/api/admin/promos/:id", requirePermission("settings.manage"), async (req, res) => {
 	try {
 		const promo = await db.updatePromo(req.params.id, req.body || {});
 		if (!promo)
@@ -3891,7 +4231,7 @@ app.put("/api/admin/promos/:id", requireAdmin, async (req, res) => {
 	}
 });
 
-app.delete("/api/admin/promos/:id", requireAdmin, async (req, res) => {
+app.delete("/api/admin/promos/:id", requirePermission("settings.manage"), async (req, res) => {
 	try {
 		const removed = await db.deletePromo(req.params.id);
 		if (!removed)
@@ -3904,7 +4244,7 @@ app.delete("/api/admin/promos/:id", requireAdmin, async (req, res) => {
 
 /* -------------------------- KiotViet ----------------------------- */
 
-app.get("/api/admin/kiotviet/status", requireAdmin, async (_req, res) => {
+app.get("/api/admin/kiotviet/status", requirePermission("settings.manage"), async (_req, res) => {
 	const catalog = catalogCache.data;
 	res.json({
 		configured: kiotvietConfigured(),
@@ -3926,7 +4266,7 @@ app.get("/api/admin/kiotviet/status", requireAdmin, async (_req, res) => {
 	});
 });
 
-app.get("/api/admin/kiotviet/branches", requireAdmin, async (_req, res) => {
+app.get("/api/admin/kiotviet/branches", requirePermission("settings.manage"), async (_req, res) => {
 	try {
 		if (!kiotvietConfigured()) {
 			return res.status(400).json({
@@ -3948,7 +4288,7 @@ app.get("/api/admin/kiotviet/branches", requireAdmin, async (_req, res) => {
 	}
 });
 
-app.post("/api/admin/kiotviet/test", requireAdmin, async (_req, res) => {
+app.post("/api/admin/kiotviet/test", requirePermission("settings.manage"), async (_req, res) => {
 	try {
 		if (!kiotvietConfigured()) {
 			return res.status(400).json({
@@ -3996,7 +4336,7 @@ app.post("/api/admin/kiotviet/test", requireAdmin, async (_req, res) => {
 	}
 });
 
-app.post("/api/admin/kiotviet/sync", requireAdmin, async (_req, res) => {
+app.post("/api/admin/kiotviet/sync", requirePermission("settings.manage"), async (_req, res) => {
 	try {
 		toppingsCache.clear();
 		const data = await getCatalog(true);
@@ -4015,7 +4355,7 @@ app.post("/api/admin/kiotviet/sync", requireAdmin, async (_req, res) => {
 
 /* --------------------------- Inventory --------------------------- */
 
-app.get("/api/admin/inventory", requireAdmin, async (_req, res) => {
+app.get("/api/admin/inventory", requirePermission("inventory.view", "inventory.edit"), async (_req, res) => {
 	try {
 		res.json(await buildInventoryView());
 	} catch (error) {
@@ -4023,7 +4363,7 @@ app.get("/api/admin/inventory", requireAdmin, async (_req, res) => {
 	}
 });
 
-app.put("/api/admin/inventory/:productId", requireAdmin, async (req, res) => {
+app.put("/api/admin/inventory/:productId", requirePermission("inventory.edit"), async (req, res) => {
 	try {
 		const productId = String(req.params.productId || "").trim();
 		if (!productId) {
@@ -4124,7 +4464,7 @@ app.put("/api/admin/inventory/:productId", requireAdmin, async (req, res) => {
 
 app.delete(
 	"/api/admin/inventory/:productId",
-	requireAdmin,
+	requirePermission("inventory.edit"),
 	async (req, res) => {
 		try {
 			const productId = String(req.params.productId || "").trim();
@@ -4644,7 +4984,7 @@ app.get("/api/orders/:id", async (req, res) => {
 
 /* --------------------------- Admin data -------------------------- */
 
-app.get("/api/admin/months", requireManagement, async (_req, res) => {
+app.get("/api/admin/months", requirePermission("overview.view", "invoices.view"), async (_req, res) => {
 	const months = await listAvailableMonths();
 	res.json({
 		current: monthKey(),
@@ -4724,7 +5064,7 @@ function statsWithDeleted(active, deleted) {
 	};
 }
 
-app.get("/api/admin/invoices", requireManagement, async (req, res) => {
+app.get("/api/admin/invoices", requirePermission("invoices.view"), async (req, res) => {
 	try {
 		const key = MONTH_RE.test(String(req.query.month || ""))
 			? String(req.query.month)
@@ -4743,7 +5083,7 @@ app.get("/api/admin/invoices", requireManagement, async (req, res) => {
 	}
 });
 
-app.get("/api/admin/stats", requireManagement, async (req, res) => {
+app.get("/api/admin/stats", requirePermission("overview.view", "invoices.view"), async (req, res) => {
 	try {
 		const key = MONTH_RE.test(String(req.query.month || ""))
 			? String(req.query.month)
@@ -4764,7 +5104,7 @@ app.get("/api/admin/stats", requireManagement, async (req, res) => {
 	}
 });
 
-app.get("/api/admin/invoices/:id", requireManagement, async (req, res) => {
+app.get("/api/admin/invoices/:id", requirePermission("invoices.view"), async (req, res) => {
 	try {
 		const invoice = await findInvoiceById(req.params.id, req.query.month);
 		if (!invoice)
@@ -4777,7 +5117,7 @@ app.get("/api/admin/invoices/:id", requireManagement, async (req, res) => {
 
 app.post(
 	"/api/admin/invoices/:id/kiotviet-sync",
-	requireManagement,
+	requirePermission("invoices.push"),
 	async (req, res) => {
 		const invoiceId = String(req.params.id || "");
 		if (!invoiceId) return res.status(400).json({ error: "Thiếu mã hóa đơn." });
@@ -4839,7 +5179,7 @@ app.post(
 	},
 );
 
-app.delete("/api/admin/invoices/:id", requireManagement, async (req, res) => {
+app.delete("/api/admin/invoices/:id", requirePermission("invoices.delete"), async (req, res) => {
 	try {
 		const invoice = await findInvoiceById(req.params.id, req.query.month);
 		if (!invoice)
@@ -4946,7 +5286,7 @@ app.delete("/api/admin/invoices/:id", requireManagement, async (req, res) => {
 	}
 });
 
-app.post("/api/admin/invoices/:id/restore", requireAdmin, async (req, res) => {
+app.post("/api/admin/invoices/:id/restore", requirePermission("invoices.restore"), async (req, res) => {
 	try {
 		const invoice = await findInvoiceById(req.params.id, req.query.month);
 		if (!invoice)
@@ -5164,7 +5504,7 @@ app.get("/api/admin/reports/end-of-day", optionalAuth, async (req, res) => {
 	}
 });
 
-app.get("/api/admin/export", requireManagement, async (req, res) => {
+app.get("/api/admin/export", requirePermission("invoices.view"), async (req, res) => {
 	try {
 		const key = MONTH_RE.test(String(req.query.month || ""))
 			? String(req.query.month)

@@ -68,7 +68,7 @@ function parseQty(value, label) {
 	return { ok: true, value: number };
 }
 
-export default function AdminInventory({ onToast, onAuthError }) {
+export default function AdminInventory({ canEdit = true, onToast, onAuthError }) {
 	const [data, setData] = useState(EMPTY_DATA);
 	const [loading, setLoading] = useState(true);
 	const [refreshing, setRefreshing] = useState(false);
@@ -482,7 +482,7 @@ export default function AdminInventory({ onToast, onAuthError }) {
 														inputMode="numeric"
 														aria-label={`Tồn kho ${displayName(item)}`}
 														value={draft.stockQty}
-														disabled={rowBusy}
+														disabled={rowBusy || !canEdit}
 														onChange={(event) =>
 															changeDraft(item, "stockQty", event.target.value)
 														}
@@ -502,7 +502,7 @@ export default function AdminInventory({ onToast, onAuthError }) {
 														inputMode="numeric"
 														aria-label={`Ngưỡng cảnh báo ${displayName(item)}`}
 														value={draft.minStock}
-														disabled={rowBusy}
+														disabled={rowBusy || !canEdit}
 														onChange={(event) =>
 															changeDraft(item, "minStock", event.target.value)
 														}
@@ -532,7 +532,9 @@ export default function AdminInventory({ onToast, onAuthError }) {
 											</td>
 											<td className="num">
 												<div className="inv-actions">
-													{editing ? (
+													{!canEdit ? (
+														<span className="inv-muted">Chỉ xem</span>
+													) : editing ? (
 														<>
 															<button
 																type="button"

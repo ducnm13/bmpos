@@ -172,6 +172,15 @@ export const api = {
       auth: true,
     }),
 
+  getPermissions: () => request('/admin/permissions', { auth: true }),
+
+  updateUserPermissions: (id, payload) =>
+    request(`/admin/users/${encodeURIComponent(id)}/permissions`, {
+      method: 'PUT',
+      body: payload,
+      auth: true,
+    }),
+
   getSettings: () => request('/admin/settings', { auth: true }),
 
   saveSettings: (payload) =>

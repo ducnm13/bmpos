@@ -134,19 +134,20 @@ export function ShopQrBlock({ tpl, className = "" }) {
 export function Receipt({ invoice, copy, template }) {
 	if (!invoice) return null;
 	const tpl = normalizeReceiptTemplate(template);
-	if (copy === "kitchen")
-		return <KitchenReceipt invoice={invoice} template={tpl} />;
 
-	// Mẫu HTML tùy chỉnh (soạn trong Chỉnh sửa mẫu in) áp dụng cho liên khách & liên quầy.
+	// Mẫu HTML tùy chỉnh theo từng liên (soạn trong Chỉnh sửa mẫu in).
 	const customHtml = renderCustomReceiptHtml(tpl, invoice, copy);
 	if (customHtml) {
 		return (
 			<div
-				className="receipt receipt-custom"
+				className={`receipt receipt-custom receipt-custom-${copy}`}
 				dangerouslySetInnerHTML={{ __html: customHtml }}
 			/>
 		);
 	}
+
+	if (copy === "kitchen")
+		return <KitchenReceipt invoice={invoice} template={tpl} />;
 
 	const isCustomer = copy === "customer";
 	const items = Array.isArray(invoice.items) ? invoice.items : [];

@@ -12,8 +12,28 @@ import {
   CUSTOM_TEMPLATE_SAMPLES,
   CUSTOM_TEMPLATE_TOKEN_GROUPS,
   CUSTOM_TEMPLATE_TOKEN_LABELS,
+  customHtmlFieldForCopy,
+  formatCustomTemplateHtml,
   sanitizeCustomTemplateHtml
 } from '../utils/receiptCustomTemplate.js';
+
+const COPY_TABS = [
+  { key: 'customer', label: 'Liên khách', field: 'customHtmlCustomer' },
+  { key: 'shop', label: 'Liên quầy', field: 'customHtmlShop' },
+  { key: 'kitchen', label: 'Phiếu bếp', field: 'customHtmlKitchen' }
+];
+
+function copyLabel(copy) {
+  return (COPY_TABS.find((item) => item.key === copy) || COPY_TABS[0]).label;
+}
+
+function copyField(copy) {
+  return customHtmlFieldForCopy(copy);
+}
+
+function hasAnyCustomHtml(template) {
+  return COPY_TABS.some((item) => String(template?.[item.field] || '').trim());
+}
 
 const TOGGLE_GROUPS = [
   {
@@ -198,8 +218,9 @@ export default function ReceiptTemplateEditor({
     if (!open) return;
     const normalized = normalizeReceiptTemplate(template);
     setDraft(normalized);
-    setTab('customer');
-    setMode(normalized.customHtml ? 'custom' : 'standard');
+    const firstCustom = COPY_TABS.find((item) => String(normalized[item.field] || '').trim());
+    setTab(firstCustom ? firstCustom.key : 'customer');
+    setMode(hasAnyCustomHtml(normalized) ? 'custom' : 'standard');
     setSourceMode(false);
     setFontFamily('Arial');
     setFontSize(14);
@@ -207,16 +228,17 @@ export default function ReceiptTemplateEditor({
     savedRangeRef.current = null;
   }, [open, template]);
 
-  // Khi mở tab mẫu HTML tùy chỉnh / quay lại chế độ soạn thảo: nạp HTML vào editor.
+  // Khi mở tab mẫu HTML tùy chỉnh / đổi liên / quay lại chế độ soạn thảo: nạp HTML của liên vào editor.
   useEffect(() => {
     if (!open || mode !== 'custom' || sourceMode) return;
     const el = editorRef.current;
     if (!el) return;
-    if (el.innerHTML !== draft.customHtml) {
-      el.innerHTML = draft.customHtml || '';
+    const html = draft[copyField(tab)] || '';
+    if (el.innerHTML !== html) {
+      el.innerHTML = html;
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, mode, sourceMode]);
+  }, [open, mode, sourceMode, tab]);
 
   const sampleInvoice = useMemo(
     () => ({
@@ -243,10 +265,11 @@ export default function ReceiptTemplateEditor({
     const el = editorRef.current;
     if (!el) return;
     const html = el.innerHTML;
+    const field = copyField(tab);
     setDraft((previous) =>
-      previous.customHtml === html ? previous : { ...previous, customHtml: html }
+      previous[field] === html ? previous : { ...previous, [field]: html }
     );
-  }, []);
+  }, [tab]);
 
   const saveSelection = useCallback(() => {
     const el = editorRef.current;
@@ -368,44 +391,89 @@ export default function ReceiptTemplateEditor({
     [saveSelection, syncFromEditor]
   );
 
+  const selectCopy = useCallback(
+    (copy) => {
+      if (copy === tab) return;
+      if (mode === 'custom' && !sourceMode) {
+        syncFromEditor();
+      } else if (mode === 'custom' && sourceMode) {
+        const nextField = copyField(copy);
+        const raw = draft[nextField] || '';
+        const formatted = formatCustomTemplateHtml(raw);
+        if (formatted && formatted !== raw) {
+          setDraft((previous) => ({ ...previous, [nextField]: formatted }));
+        }
+      }
+      setTab(copy);
+    },
+    [tab, mode, sourceMode, syncFromEditor, draft]
+  );
+
   const applySample = useCallback(
     (key) => {
       const sample = CUSTOM_TEMPLATE_SAMPLES.find((item) => item.key === key);
       if (!sample) return;
+      const field = copyField(tab);
+      const currentHtml = String(draft[field] || '');
+      const formatted = formatCustomTemplateHtml(sample.html) || sample.html;
       if (
-        draft.customHtml.trim() &&
-        draft.customHtml.trim() !== sample.html.trim() &&
-        !window.confirm('Thay nội dung mẫu hiện tại bằng mẫu gợi ý?')
+        currentHtml.trim() &&
+        currentHtml.trim() !== sample.html.trim() &&
+        currentHtml.trim() !== formatted.trim() &&
+        !window.confirm(`Thay nội dung mẫu ${copyLabel(tab)} hiện tại bằng mẫu gợi ý?`)
       ) {
         return;
       }
       savedRangeRef.current = null;
-      setDraft((previous) => ({ ...previous, customHtml: sample.html }));
+      setDraft((previous) => ({ ...previous, [field]: formatted }));
       if (!sourceMode && editorRef.current) {
-        editorRef.current.innerHTML = sample.html;
+        editorRef.current.innerHTML = formatted;
       }
     },
-    [draft.customHtml, sourceMode]
+    [draft, tab, sourceMode]
   );
 
   const clearCustom = useCallback(() => {
-    if (!draft.customHtml.trim()) return;
-    if (!window.confirm('Xóa toàn bộ mẫu HTML tùy chỉnh và quay về mẫu K80 tiêu chuẩn?')) {
+    const field = copyField(tab);
+    const currentHtml = String(draft[field] || '');
+    if (!currentHtml.trim()) return;
+    if (
+      !window.confirm(
+        `Xóa mẫu HTML tùy chỉnh của ${copyLabel(tab)} và dùng lại mẫu K80 tiêu chuẩn cho liên này?`
+      )
+    ) {
       return;
     }
     savedRangeRef.current = null;
-    setDraft((previous) => ({ ...previous, customHtml: '' }));
+    setDraft((previous) => ({ ...previous, [field]: '' }));
     if (editorRef.current) editorRef.current.innerHTML = '';
-  }, [draft.customHtml]);
+  }, [draft, tab]);
 
   const toggleSource = useCallback(() => {
     if (sourceMode) {
       setSourceMode(false);
       return;
     }
-    syncFromEditor();
+    const field = copyField(tab);
+    const raw =
+      editorRef.current && mode === 'custom'
+        ? editorRef.current.innerHTML
+        : draft[field] || '';
+    const formatted = formatCustomTemplateHtml(raw);
+    if (formatted !== (draft[field] || '')) {
+      setDraft((previous) => ({ ...previous, [field]: formatted }));
+    }
     setSourceMode(true);
-  }, [sourceMode, syncFromEditor]);
+  }, [sourceMode, tab, mode, draft]);
+
+  const formatSource = useCallback(() => {
+    const field = copyField(tab);
+    const raw = draft[field] || '';
+    const formatted = formatCustomTemplateHtml(raw);
+    if (formatted !== raw) {
+      setDraft((previous) => ({ ...previous, [field]: formatted }));
+    }
+  }, [draft, tab]);
 
   if (!open) return null;
 
@@ -473,18 +541,28 @@ export default function ReceiptTemplateEditor({
     if (mode === 'custom' && !sourceMode) syncFromEditor();
     setSaving(true);
     try {
+      const customerHtml = sanitizeCustomTemplateHtml(draft.customHtmlCustomer || '');
+      const shopHtml = sanitizeCustomTemplateHtml(draft.customHtmlShop || '');
+      const kitchenHtml = sanitizeCustomTemplateHtml(draft.customHtmlKitchen || '');
       const normalized = normalizeReceiptTemplate({
         ...draft,
-        customHtml: sanitizeCustomTemplateHtml(draft.customHtml)
+        customHtmlCustomer: customerHtml,
+        customHtmlShop: shopHtml,
+        customHtmlKitchen: kitchenHtml,
+        customHtml: customerHtml
       });
       const result = await api.saveSettings({ receipt: normalized });
       setDraft(normalized);
       onSaved(result.settings);
+      const savedCopies = [];
+      if (normalized.customHtmlCustomer) savedCopies.push('liên khách');
+      if (normalized.customHtmlShop) savedCopies.push('liên quầy');
+      if (normalized.customHtmlKitchen) savedCopies.push('phiếu bếp');
       onToast({
         type: 'success',
         title: 'Đã lưu mẫu in',
-        message: normalized.customHtml
-          ? 'Mẫu HTML tùy chỉnh áp dụng cho liên khách & liên quầy ở lần in tiếp theo.'
+        message: savedCopies.length
+          ? `Đã lưu mẫu HTML riêng cho ${savedCopies.join(' · ')}; liên để trống dùng mẫu K80 tiêu chuẩn.`
           : 'Mẫu K80 tiêu chuẩn áp dụng cho lần in tiếp theo trên mọi quầy thu ngân.'
       });
       onClose();
@@ -512,8 +590,8 @@ export default function ReceiptTemplateEditor({
             <span className="template-eyebrow">MẪU IN K80 · 3 LIÊN</span>
             <h2>Chỉnh sửa mẫu in</h2>
             <p>
-              Bật/tắt khối nội dung hoặc soạn mẫu HTML tùy chỉnh có định dạng, chèn
-              trường động và xem trước liên khách · quầy · bếp ngay bên phải.
+              Mỗi liên (khách · quầy · bếp) có mẫu HTML riêng; Source được định dạng
+              xuống dòng và thụt lề để dễ đọc.
             </p>
           </div>
 
@@ -539,7 +617,7 @@ export default function ReceiptTemplateEditor({
               onClick={() => setMode('custom')}
             >
               Mẫu HTML tùy chỉnh
-              {draft.customHtml.trim() ? <span className="template-mode-dot" /> : null}
+              {hasAnyCustomHtml(draft) ? <span className="template-mode-dot" /> : null}
             </button>
           </div>
 
@@ -713,88 +791,14 @@ export default function ReceiptTemplateEditor({
 
               <section className="template-section">
                 <div className="template-section-head">
-                  <h3>QR trong hóa đơn</h3>
-                  <span>QR Shopee · liên khách &amp; liên quầy</span>
+                  <h3>QR Shopee trong hóa đơn</h3>
+                  <span>Đã chuyển sang tab Mẫu HTML tùy chỉnh</span>
                 </div>
-                <ToggleRow
-                  title="Hiển thị QR trên hóa đơn"
-                  desc="In kèm khối QR Shopee (ảnh + tiêu đề + lời nhắn) dưới phần tổng cộng."
-                  checked={Boolean(draft.showShopQr)}
-                  onChange={(value) => updateField('showShopQr', value)}
-                />
-                <div className="tpl-qr-editor">
-                  <div className="tpl-qr-preview">
-                    {draft.shopQrImage ? (
-                      <img src={draft.shopQrImage} alt="Xem trước QR trên hóa đơn" />
-                    ) : (
-                      <span>Chưa có ảnh QR</span>
-                    )}
-                  </div>
-                  <div className="tpl-qr-side">
-                    <div className="tpl-qr-actions">
-                      <button
-                        type="button"
-                        className="btn btn-ghost btn-sm"
-                        onClick={() => qrInputRef.current && qrInputRef.current.click()}
-                      >
-                        Chọn ảnh QR...
-                      </button>
-                      <input
-                        ref={qrInputRef}
-                        type="file"
-                        accept="image/png,image/jpeg,image/webp,image/gif"
-                        onChange={handleQrFile}
-                        hidden
-                      />
-                      {draft.shopQrImage !== DEFAULT_RECEIPT_TEMPLATE.shopQrImage ? (
-                        <button
-                          type="button"
-                          className="btn btn-ghost btn-sm"
-                          onClick={() =>
-                            updateField('shopQrImage', DEFAULT_RECEIPT_TEMPLATE.shopQrImage)
-                          }
-                        >
-                          Dùng QR mặc định
-                        </button>
-                      ) : null}
-                    </div>
-                    <p className="tpl-qr-hint">
-                      PNG/JPG/WEBP/GIF, tối đa 400KB. QR mặc định trỏ tới
-                      shopee.vn/baominhcoffee; có thể tải ảnh QR Shopee chính
-                      thức của quán để thay thế.
-                    </p>
-                  </div>
-                </div>
-                <TextField
-                  id="tpl-shop-qr-title"
-                  field="shopQrTitle"
-                  label="Tiêu đề QR"
-                  hint="Để trống để ẩn"
-                  value={draft.shopQrTitle}
-                  onChange={updateField}
-                />
-                <TextField
-                  id="tpl-shop-qr-subtitle"
-                  field="shopQrSubtitle"
-                  label="Dòng phụ dưới tiêu đề QR"
-                  hint="Để trống để ẩn"
-                  value={draft.shopQrSubtitle}
-                  onChange={updateField}
-                />
-                <TextField
-                  id="tpl-shop-qr-caption1"
-                  field="shopQrCaption1"
-                  label="Dòng chữ dưới QR (1)"
-                  value={draft.shopQrCaption1}
-                  onChange={updateField}
-                />
-                <TextField
-                  id="tpl-shop-qr-caption2"
-                  field="shopQrCaption2"
-                  label="Dòng chữ dưới QR (2)"
-                  value={draft.shopQrCaption2}
-                  onChange={updateField}
-                />
+                <p className="tpl-rte-hint">
+                  Cụm QR Shopee (bật/tắt, ảnh QR, tiêu đề, dòng phụ, lời nhắn) được
+                  chỉnh cùng bill trong tab <strong>Mẫu HTML tùy chỉnh</strong>; mẫu
+                  K80 tiêu chuẩn vẫn in QR theo cấu hình đó.
+                </p>
               </section>
 
               <section className="template-section">
@@ -814,9 +818,38 @@ export default function ReceiptTemplateEditor({
             </div>
           ) : (
             <div className="template-form tpl-custom-form">
+              <div className="tpl-copy-bar">
+                <span className="tpl-copy-label">Mẫu riêng cho từng liên</span>
+                <div
+                  className="tpl-copy-tabs"
+                  role="tablist"
+                  aria-label="Chọn liên cần soạn mẫu HTML"
+                >
+                  {COPY_TABS.map((item) => (
+                    <button
+                      key={item.key}
+                      type="button"
+                      role="tab"
+                      aria-selected={tab === item.key}
+                      className={tab === item.key ? 'is-active' : ''}
+                      onClick={() => selectCopy(item.key)}
+                    >
+                      {item.label}
+                      {String(draft[item.field] || '').trim() ? (
+                        <span className="template-mode-dot" />
+                      ) : null}
+                    </button>
+                  ))}
+                </div>
+                <p className="tpl-copy-hint">
+                  Đang sửa: <strong>{copyLabel(tab)}</strong>. Mỗi liên có HTML riêng;
+                  liên để trống sẽ dùng mẫu K80 tiêu chuẩn.
+                </p>
+              </div>
+
               <div className="tpl-custom-top">
                 <label className="tpl-sample-pick">
-                  <span>Mẫu in hóa đơn</span>
+                  <span>Mẫu gợi ý cho {copyLabel(tab).toLowerCase()}</span>
                   <select
                     value=""
                     aria-label="Chọn mẫu gợi ý"
@@ -838,9 +871,9 @@ export default function ReceiptTemplateEditor({
                   type="button"
                   className="btn btn-ghost btn-sm tpl-clear-custom"
                   onClick={clearCustom}
-                  disabled={!draft.customHtml.trim() || saving}
+                  disabled={!String(draft[copyField(tab)] || '').trim() || saving}
                 >
-                  Xóa nội dung tùy chỉnh
+                  Xóa mẫu liên này
                 </button>
               </div>
 
@@ -852,6 +885,13 @@ export default function ReceiptTemplateEditor({
                     onClick={toggleSource}
                   >
                     &lt;/&gt; Source
+                  </ToolButton>
+                  <ToolButton
+                    title="Định dạng lại mã HTML cho dễ đọc"
+                    disabled={!sourceMode}
+                    onClick={formatSource}
+                  >
+                    Format
                   </ToolButton>
                   <select
                     className="tpl-rte-select"
@@ -979,11 +1019,11 @@ export default function ReceiptTemplateEditor({
                     </select>
                   </label>
                   <span
-                    className={`tpl-rte-status ${draft.customHtml.trim() ? 'is-on' : ''}`}
+                    className={`tpl-rte-status ${String(draft[copyField(tab)] || '').trim() ? 'is-on' : ''}`}
                   >
-                    {draft.customHtml.trim()
-                      ? 'Đang dùng mẫu tùy chỉnh cho liên khách & liên quầy'
-                      : 'Chưa có mẫu tùy chỉnh — dùng mẫu K80 tiêu chuẩn'}
+                    {String(draft[copyField(tab)] || '').trim()
+                      ? `Đang dùng mẫu tùy chỉnh cho ${copyLabel(tab).toLowerCase()}`
+                      : `Chưa có mẫu tùy chỉnh cho ${copyLabel(tab).toLowerCase()} — dùng mẫu K80 tiêu chuẩn`}
                   </span>
                 </div>
               </div>
@@ -991,11 +1031,13 @@ export default function ReceiptTemplateEditor({
               {sourceMode ? (
                 <textarea
                   className="tpl-rte-source"
-                  value={draft.customHtml}
+                  value={draft[copyField(tab)] || ''}
                   maxLength={RECEIPT_TEXT_LIMITS.customHtml}
                   spellCheck={false}
-                  aria-label="Mã HTML mẫu in"
-                  onChange={(event) => updateField('customHtml', event.target.value)}
+                  autoCapitalize="off"
+                  autoCorrect="off"
+                  aria-label={`Mã HTML mẫu ${copyLabel(tab).toLowerCase()}`}
+                  onChange={(event) => updateField(copyField(tab), event.target.value)}
                 />
               ) : (
                 <div
@@ -1005,7 +1047,7 @@ export default function ReceiptTemplateEditor({
                   suppressContentEditableWarning
                   role="textbox"
                   aria-multiline="true"
-                  aria-label="Nội dung mẫu in"
+                  aria-label={`Nội dung mẫu ${copyLabel(tab).toLowerCase()}`}
                   onInput={handleEditorInput}
                   onKeyUp={saveSelection}
                   onMouseUp={saveSelection}
@@ -1014,11 +1056,97 @@ export default function ReceiptTemplateEditor({
                 />
               )}
 
+              <section className="template-section tpl-qr-shopee-section">
+                <div className="template-section-head">
+                  <h3>QR Shopee trong bill</h3>
+                  <span>Áp dụng khi in liên khách / liên quầy</span>
+                </div>
+                <ToggleRow
+                  title="Hiển thị QR trên hóa đơn"
+                  desc="In kèm khối QR Shopee (ảnh + tiêu đề + lời nhắn) dưới phần tổng cộng hoặc tự chèn khi mẫu chưa có token QR."
+                  checked={Boolean(draft.showShopQr)}
+                  onChange={(value) => updateField('showShopQr', value)}
+                />
+                <div className="tpl-qr-editor">
+                  <div className="tpl-qr-preview">
+                    {draft.shopQrImage ? (
+                      <img src={draft.shopQrImage} alt="Xem trước QR trên hóa đơn" />
+                    ) : (
+                      <span>Chưa có ảnh QR</span>
+                    )}
+                  </div>
+                  <div className="tpl-qr-side">
+                    <div className="tpl-qr-actions">
+                      <button
+                        type="button"
+                        className="btn btn-ghost btn-sm"
+                        onClick={() => qrInputRef.current && qrInputRef.current.click()}
+                      >
+                        Chọn ảnh QR...
+                      </button>
+                      <input
+                        ref={qrInputRef}
+                        type="file"
+                        accept="image/png,image/jpeg,image/webp,image/gif"
+                        onChange={handleQrFile}
+                        hidden
+                      />
+                      {draft.shopQrImage !== DEFAULT_RECEIPT_TEMPLATE.shopQrImage ? (
+                        <button
+                          type="button"
+                          className="btn btn-ghost btn-sm"
+                          onClick={() =>
+                            updateField('shopQrImage', DEFAULT_RECEIPT_TEMPLATE.shopQrImage)
+                          }
+                        >
+                          Dùng QR mặc định
+                        </button>
+                      ) : null}
+                    </div>
+                    <p className="tpl-qr-hint">
+                      PNG/JPG/WEBP/GIF, tối đa 400KB. QR mặc định trỏ tới
+                      shopee.vn/baominhcoffee; có thể tải ảnh QR Shopee chính
+                      thức của quán để thay thế.
+                    </p>
+                  </div>
+                </div>
+                <TextField
+                  id="tpl-shop-qr-title"
+                  field="shopQrTitle"
+                  label="Tiêu đề QR"
+                  hint="Để trống để ẩn"
+                  value={draft.shopQrTitle}
+                  onChange={updateField}
+                />
+                <TextField
+                  id="tpl-shop-qr-subtitle"
+                  field="shopQrSubtitle"
+                  label="Dòng phụ dưới tiêu đề QR"
+                  hint="Để trống để ẩn"
+                  value={draft.shopQrSubtitle}
+                  onChange={updateField}
+                />
+                <TextField
+                  id="tpl-shop-qr-caption1"
+                  field="shopQrCaption1"
+                  label="Dòng chữ dưới QR (1)"
+                  value={draft.shopQrCaption1}
+                  onChange={updateField}
+                />
+                <TextField
+                  id="tpl-shop-qr-caption2"
+                  field="shopQrCaption2"
+                  label="Dòng chữ dưới QR (2)"
+                  value={draft.shopQrCaption2}
+                  onChange={updateField}
+                />
+              </section>
+
               <p className="tpl-rte-hint">
-                Chọn mẫu gợi ý rồi sửa trực tiếp: đổi phông, cỡ chữ, căn lề, kẻ bảng
-                bằng HTML (Source) và chèn trường động — khi in K80 các trường sẽ tự
-                điền theo hóa đơn thật. Để trống nội dung để dùng lại mẫu K80 tiêu
-                chuẩn.
+                Chọn liên cần sửa ở trên, chọn mẫu gợi ý rồi sửa trực tiếp hoặc bấm
+                Source để chỉnh HTML (tự động xuống dòng / thụt lề, bấm Format để
+                định dạng lại). Trường động tự điền theo hóa đơn thật; để trống một
+                liên để dùng mẫu K80 tiêu chuẩn cho liên đó.
               </p>
             </div>
           )}
@@ -1035,7 +1163,7 @@ export default function ReceiptTemplateEditor({
                   role="tab"
                   aria-selected={tab === 'customer'}
                   className={tab === 'customer' ? 'is-active' : ''}
-                  onClick={() => setTab('customer')}
+                  onClick={() => selectCopy('customer')}
                 >
                   Liên khách
                 </button>
@@ -1044,7 +1172,7 @@ export default function ReceiptTemplateEditor({
                   role="tab"
                   aria-selected={tab === 'shop'}
                   className={tab === 'shop' ? 'is-active' : ''}
-                  onClick={() => setTab('shop')}
+                  onClick={() => selectCopy('shop')}
                 >
                   Liên quầy
                 </button>
@@ -1053,7 +1181,7 @@ export default function ReceiptTemplateEditor({
                   role="tab"
                   aria-selected={tab === 'kitchen'}
                   className={tab === 'kitchen' ? 'is-active' : ''}
-                  onClick={() => setTab('kitchen')}
+                  onClick={() => selectCopy('kitchen')}
                 >
                   Phiếu bếp
                 </button>

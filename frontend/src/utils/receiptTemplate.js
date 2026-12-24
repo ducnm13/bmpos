@@ -29,6 +29,9 @@ export const DEFAULT_RECEIPT_TEMPLATE = Object.freeze({
 	qrLabel: "VIETQR · QUÉT ĐỂ THANH TOÁN",
 	footerText: "BẢO MINH LEGACY",
 	customHtml: "",
+	customHtmlCustomer: "",
+	customHtmlShop: "",
+	customHtmlKitchen: "",
 	showShopQr: true,
 	shopQrImage: "/shop-qr.png",
 	shopQrTitle: "CHÍNH THỨC",
@@ -50,6 +53,9 @@ export const RECEIPT_TEXT_LIMITS = {
 	qrLabel: 120,
 	footerText: 120,
 	customHtml: 30000,
+	customHtmlCustomer: 30000,
+	customHtmlShop: 30000,
+	customHtmlKitchen: 30000,
 	shopQrImage: 500000,
 	shopQrTitle: 80,
 	shopQrSubtitle: 200,
@@ -69,6 +75,23 @@ export function isValidReceiptImageRef(value) {
 export function normalizeReceiptTemplate(raw) {
 	const source = raw && typeof raw === "object" ? raw : {};
 	const template = {};
+	const limit = RECEIPT_TEXT_LIMITS.customHtml;
+	const legacyHtml =
+		typeof source.customHtml === "string"
+			? source.customHtml.trim().slice(0, limit)
+			: "";
+	const customerHtml =
+		typeof source.customHtmlCustomer === "string"
+			? source.customHtmlCustomer.trim().slice(0, limit)
+			: legacyHtml;
+	const shopHtml =
+		typeof source.customHtmlShop === "string"
+			? source.customHtmlShop.trim().slice(0, limit)
+			: legacyHtml;
+	const kitchenHtml =
+		typeof source.customHtmlKitchen === "string"
+			? source.customHtmlKitchen.trim().slice(0, limit)
+			: "";
 
 	for (const key of Object.keys(DEFAULT_RECEIPT_TEMPLATE)) {
 		const fallback = DEFAULT_RECEIPT_TEMPLATE[key];
@@ -78,10 +101,20 @@ export function normalizeReceiptTemplate(raw) {
 			continue;
 		}
 		if (key === "customHtml") {
-			template.customHtml =
-				typeof source.customHtml === "string"
-					? source.customHtml.trim().slice(0, RECEIPT_TEXT_LIMITS.customHtml)
-					: "";
+			// Giữ tương thích cũ: customHtml phản chiếu mẫu liên khách.
+			template.customHtml = customerHtml;
+			continue;
+		}
+		if (key === "customHtmlCustomer") {
+			template.customHtmlCustomer = customerHtml;
+			continue;
+		}
+		if (key === "customHtmlShop") {
+			template.customHtmlShop = shopHtml;
+			continue;
+		}
+		if (key === "customHtmlKitchen") {
+			template.customHtmlKitchen = kitchenHtml;
 			continue;
 		}
 		if (key === "shopQrImage") {
@@ -91,10 +124,10 @@ export function normalizeReceiptTemplate(raw) {
 				: fallback;
 			continue;
 		}
-		const limit = RECEIPT_TEXT_LIMITS[key] || 200;
+		const textLimit = RECEIPT_TEXT_LIMITS[key] || 200;
 		template[key] =
 			typeof source[key] === "string"
-				? source[key].replace(/\s+/g, " ").trim().slice(0, limit)
+				? source[key].replace(/\s+/g, " ").trim().slice(0, textLimit)
 				: fallback;
 	}
 

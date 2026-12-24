@@ -17,7 +17,7 @@ export default function InvoiceDetail({
 	onReprint,
 }) {
 	const sync = kiotvietSyncInfo(invoice);
-	// Cả quản trị viên và quản lý đều được đẩy hóa đơn thủ công lên KiotViet.
+	// Chỉ hiện nút đẩy khi có quyền (component cha truyền onPushKiotViet).
 	const canPush = Boolean(sync.canPush && onPushKiotViet);
 	return (
 		<div className="invoice-detail">
@@ -146,16 +146,18 @@ export default function InvoiceDetail({
 							{pushing ? "Đang đẩy..." : "Đẩy KiotViet ngay"}
 						</button>
 					) : null}
-					<button
-						type="button"
-						className="btn btn-ghost btn-sm btn-danger-ghost"
-						onClick={() => onDelete(invoice)}
-						disabled={deleting}
-						title="Ẩn khỏi doanh thu nhưng vẫn giữ dữ liệu để đối soát"
-					>
-						<IconTrash size={16} />
-						{deleting ? "Đang hủy..." : "Hủy hóa đơn"}
-					</button>
+					{onDelete ? (
+						<button
+							type="button"
+							className="btn btn-ghost btn-sm btn-danger-ghost"
+							onClick={() => onDelete(invoice)}
+							disabled={deleting}
+							title="Ẩn khỏi doanh thu nhưng vẫn giữ dữ liệu để đối soát"
+						>
+							<IconTrash size={16} />
+							{deleting ? "Đang hủy..." : "Hủy hóa đơn"}
+						</button>
+					) : null}
 					<button
 						type="button"
 						className="btn btn-ghost btn-sm"

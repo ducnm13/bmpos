@@ -156,6 +156,7 @@ const SCHEMA_SQL = [
 		role ENUM('admin','manager','staff') NOT NULL DEFAULT 'staff',
 		is_active TINYINT(1) NOT NULL DEFAULT 1,
 		note VARCHAR(255) NOT NULL DEFAULT '',
+		permissions JSON NULL,
 		last_login_at DATETIME(3) NULL,
 		password_changed_at DATETIME(3) NULL,
 		created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
@@ -163,6 +164,17 @@ const SCHEMA_SQL = [
 		UNIQUE KEY uniq_app_user_username (username)
 	) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
 ];
+
+async function ensureUserColumns() {
+	// Nâng cấp DB cũ: thêm cột quyền riêng theo tài khoản (idempotent).
+	const [columns] = await pool.query("SHOW COLUMNS FROM app_users");
+	const names = new Set(columns.map(column => column.Field));
+	if (!names.has("permissions")) {
+		await pool.query(
+			"ALTER TABLE app_users ADD COLUMN permissions JSON NULL AFTER note",
+		);
+	}
+}
 
 async function ensureInvoiceColumns() {
 	// Nâng cấp DB cũ: thêm cột xóa mềm (idempotent).
@@ -228,6 +240,7 @@ async function initDatabase() {
 		}
 
 		await ensureInvoiceColumns();
+		await ensureUserColumns();
 		await seedDefaults();
 		available = true;
 		lastError = "";
@@ -297,6 +310,21 @@ function isoDate(value) {
 	return Number.isNaN(parsed.getTime()) ? null : parsed.toISOString();
 }
 
+function parsePermissionsColumn(raw) {
+	if (raw == null) return {};
+	if (typeof raw === "string") {
+		try {
+			const parsed = JSON.parse(raw);
+			return parsed && typeof parsed === "object" && !Array.isArray(parsed)
+				? parsed
+				: {};
+		} catch (_error) {
+			return {};
+		}
+	}
+	return typeof raw === "object" && !Array.isArray(raw) ? raw : {};
+}
+
 function mapUserRow(row, { includeSecret = false } = {}) {
 	if (!row) return null;
 	const user = {
@@ -306,6 +334,7 @@ function mapUserRow(row, { includeSecret = false } = {}) {
 		role: ["admin", "manager", "staff"].includes(row.role) ? row.role : "staff",
 		isActive: Boolean(row.is_active),
 		note: String(row.note || ""),
+		permissions: parsePermissionsColumn(row.permissions),
 		lastLoginAt: isoDate(row.last_login_at),
 		createdAt: isoDate(row.created_at),
 		updatedAt: isoDate(row.updated_at),
@@ -321,7 +350,7 @@ async function listUsers({ includeSecret = false } = {}) {
 	if (!isAvailable()) return [];
 	const columns = includeSecret
 		? "*"
-		: "id, username, display_name, role, is_active, note, last_login_at, created_at, updated_at";
+		: "id, username, display_name, role, is_active, note, permissions, last_login_at, created_at, updated_at";
 	const [rows] = await pool.query(
 		`SELECT ${columns} FROM app_users ORDER BY FIELD(role, 'admin', 'manager', 'staff'), id ASC`,
 	);
@@ -352,13 +381,14 @@ async function createUser({
 	role = "staff",
 	isActive = true,
 	note = "",
+	permissions = null,
 }) {
 	if (!isAvailable()) throw new Error("MySQL chưa sẵn sàng.");
 	const now = new Date();
 	const [result] = await pool.query(
 		`INSERT INTO app_users
-		 (username, display_name, password_hash, role, is_active, note, password_changed_at, created_at, updated_at)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		 (username, display_name, password_hash, role, is_active, note, permissions, password_changed_at, created_at, updated_at)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		[
 			String(username || "").trim().toLowerCase(),
 			String(displayName || "").trim(),
@@ -366,6 +396,9 @@ async function createUser({
 			["admin", "manager", "staff"].includes(role) ? role : "staff",
 			isActive ? 1 : 0,
 			String(note || "").trim().slice(0, 255),
+			permissions && Object.keys(permissions).length
+				? JSON.stringify(permissions)
+				: null,
 			now,
 			now,
 			now,
@@ -394,9 +427,17 @@ async function updateUser(id, patch = {}) {
 	const previousPasswordChangedAt = current.passwordChangedAt
 		? new Date(current.passwordChangedAt)
 		: null;
+	const nextPermissions =
+		patch.permissions !== undefined
+			? patch.permissions && Object.keys(patch.permissions).length
+				? JSON.stringify(patch.permissions)
+				: null
+			: current.permissions && Object.keys(current.permissions).length
+				? JSON.stringify(current.permissions)
+				: null;
 	await pool.query(
 		`UPDATE app_users
-		 SET username = ?, display_name = ?, role = ?, is_active = ?, note = ?,
+		 SET username = ?, display_name = ?, role = ?, is_active = ?, note = ?, permissions = ?,
 		     password_hash = ?, password_changed_at = ?, updated_at = ?
 		 WHERE id = ?`,
 		[
@@ -405,6 +446,7 @@ async function updateUser(id, patch = {}) {
 			role,
 			isActive ? 1 : 0,
 			note,
+			nextPermissions,
 			passwordChanged ? String(patch.passwordHash) : current.passwordHash,
 			passwordChanged ? now : previousPasswordChangedAt,
 			now,

@@ -27,6 +27,7 @@ import AdminEndOfDayReport, {
 	EndOfDayPrint,
 } from "../components/AdminEndOfDayReport.jsx";
 import AdminUsers from "../components/AdminUsers.jsx";
+import AdminPermissions from "../components/AdminPermissions.jsx";
 import InvoiceDetail from "../components/InvoiceDetail.jsx";
 import PrinterSettings from "../components/PrinterSettings.jsx";
 import { isNativePlatform } from "../utils/native.js";
@@ -286,7 +287,7 @@ function LoginScreen({ onLogin, checking }) {
 										setUsername(event.target.value);
 										if (error) setError("");
 									}}
-									placeholder="admin / manager / tên nhân viên"
+									placeholder="Tên đăng nhập "
 									autoComplete="username"
 									autoCapitalize="none"
 									autoCorrect="off"
@@ -324,10 +325,6 @@ function LoginScreen({ onLogin, checking }) {
 									)}
 								</button>
 							</div>
-							<p className="login-username-hint">
-								Tài khoản nhân viên ca do quản trị viên tạo trong mục Người
-								dùng.
-							</p>
 
 							<label className="login-remember">
 								<input
@@ -413,6 +410,59 @@ export default function AdminPage({ view = "overview" }) {
 
 	const closeToast = useCallback(() => setToast(null), []);
 
+	const permissions = useMemo(
+		() => currentUser?.permissions || {},
+		[currentUser],
+	);
+	const isAdminRole = currentUser?.role === "admin";
+	const can = useCallback(
+		key => isAdminRole || permissions[key] === true,
+		[isAdminRole, permissions],
+	);
+	const canOverview = can("overview.view");
+	const canInvoicesView = can("invoices.view");
+	const canInvoicesDelete = can("invoices.delete");
+	const canInvoicesPush = can("invoices.push");
+	const canInvoicesRestore = can("invoices.restore");
+	const canInventoryView = can("inventory.view");
+	const canInventoryEdit = can("inventory.edit");
+	const canCustomerDisplay = can("customer_display.manage");
+	const canSettings = can("settings.manage");
+	const canTemplates = can("templates.manage");
+	const canPrinter = can("printer.manage");
+	const canUsers = can("users.manage");
+	const canPermissions = can("permissions.manage");
+	const anyAdminAccess =
+		isAdminRole ||
+		canOverview ||
+		canInvoicesView ||
+		canInvoicesDelete ||
+		canInvoicesPush ||
+		canInvoicesRestore ||
+		canInventoryView ||
+		canInventoryEdit ||
+		canCustomerDisplay ||
+		canSettings ||
+		canTemplates ||
+		canPrinter ||
+		canUsers ||
+		canPermissions;
+	const fallbackAdminPath = canOverview
+		? "/admin"
+		: canInvoicesView
+			? "/admin/invoices"
+			: canInventoryView || canInventoryEdit
+				? "/admin/inventory"
+				: canCustomerDisplay
+					? "/admin/customer-display"
+					: canUsers
+						? "/admin/users"
+						: canPermissions
+							? "/admin/permissions"
+							: canSettings
+								? "/admin/settings"
+								: "/admin/end-of-day";
+
 	const expireSession = useCallback(message => {
 		clearAdminToken();
 		setAuthed(false);
@@ -450,6 +500,7 @@ export default function AdminPage({ view = "overview" }) {
 							displayName: result?.displayName || "",
 							role: result?.role || "admin",
 							roleLabel: result?.roleLabel || "",
+							permissions: result?.permissions || {},
 						},
 					);
 				}
@@ -471,7 +522,7 @@ export default function AdminPage({ view = "overview" }) {
 
 	// Danh mục KiotViet để cấu hình % cộng thêm theo từng danh mục.
 	useEffect(() => {
-		if (!authed || role !== "admin") return undefined;
+		if (!authed || !canSettings) return undefined;
 		let cancelled = false;
 		setCatalogCategoriesLoading(true);
 		api
@@ -489,7 +540,7 @@ export default function AdminPage({ view = "overview" }) {
 		return () => {
 			cancelled = true;
 		};
-	}, [authed, role]);
+	}, [authed, canSettings]);
 
 	const flatCategories = useMemo(
 		() => flattenCategoryTree(catalogCategories),
@@ -517,7 +568,7 @@ export default function AdminPage({ view = "overview" }) {
 	}, [authed, checkingAuth, view]);
 
 	useEffect(() => {
-		if (!authed || role !== "admin") return undefined;
+		if (!authed || !canSettings) return undefined;
 		let cancelled = false;
 		setBranchesLoading(true);
 		setBranchesError("");
@@ -540,7 +591,7 @@ export default function AdminPage({ view = "overview" }) {
 		return () => {
 			cancelled = true;
 		};
-	}, [authed, role]);
+	}, [authed, canSettings]);
 
 	const reloadBranches = useCallback(async () => {
 		setBranchesLoading(true);
@@ -590,6 +641,7 @@ export default function AdminPage({ view = "overview" }) {
 				displayName: result.displayName || result.roleLabel || "",
 				role: result.role,
 				roleLabel: result.roleLabel,
+				permissions: result.permissions || {},
 			},
 		);
 		setAuthed(true);
@@ -622,7 +674,7 @@ export default function AdminPage({ view = "overview" }) {
 	}, []);
 
 	useEffect(() => {
-		if (!authed || role === "staff") {
+		if (!authed || !anyAdminAccess) {
 			setLoading(false);
 			return undefined;
 		}
@@ -633,7 +685,9 @@ export default function AdminPage({ view = "overview" }) {
 			try {
 				const [settingsData, monthsData] = await Promise.all([
 					api.getSettings(),
-					api.getMonths(),
+					canOverview || canInvoicesView
+						? api.getMonths()
+						: Promise.resolve({ months: [], current: monthKeyNow() }),
 				]);
 				if (cancelled) return;
 				setSettings(settingsData);
@@ -658,10 +712,17 @@ export default function AdminPage({ view = "overview" }) {
 		return () => {
 			cancelled = true;
 		};
-	}, [authed, role, expireSession]);
+	}, [
+		authed,
+		anyAdminAccess,
+		canOverview,
+		canInvoicesView,
+		expireSession,
+	]);
 
 	useEffect(() => {
-		if (!authed || role === "staff" || !month) return undefined;
+		if (!authed || !(canOverview || canInvoicesView) || !month)
+			return undefined;
 		let cancelled = false;
 		const controller = new AbortController();
 
@@ -718,7 +779,14 @@ export default function AdminPage({ view = "overview" }) {
 			clearInterval(refreshTimer);
 			clearInterval(tickTimer);
 		};
-	}, [authed, month, refreshTick, expireSession, role]);
+	}, [
+		authed,
+		month,
+		refreshTick,
+		expireSession,
+		canOverview,
+		canInvoicesView,
+	]);
 
 	useEffect(() => {
 		if (!printNonce) return undefined;
@@ -733,9 +801,9 @@ export default function AdminPage({ view = "overview" }) {
 							type: "error",
 							title: "Chưa cấu hình máy in K80",
 							message:
-								role === "admin"
+								canPrinter
 									? "Bấm nút “Máy in” trên thanh tiêu đề để chọn máy in Bluetooth hoặc USB trước khi in."
-									: "Chưa cấu hình máy in K80. Nhờ quản trị viên mở Cài đặt máy in (chỉ quản trị viên) trước khi in.",
+									: "Chưa cấu hình máy in K80. Nhờ quản trị viên mở Cài đặt máy in trước khi in.",
 							duration: 6500,
 						});
 						return;
@@ -1223,8 +1291,8 @@ export default function AdminPage({ view = "overview" }) {
 	}
 
 	// Báo cáo cuối ngày mở công khai cho nhân viên in đối chiếu két, không bắt đăng nhập.
-	// Nhân viên ca đã đăng nhập ở quầy vẫn xem báo cáo công khai (không vào trang quản trị).
-	if (view === "end-of-day" && (!authed || role === "staff")) {
+	// Tài khoản không có quyền quản trị nào cũng xem báo cáo công khai.
+	if (view === "end-of-day" && (!authed || !anyAdminAccess)) {
 		const shopInfo = publicShop || { shopName: "", branchName: "" };
 		return (
 			<>
@@ -1280,8 +1348,8 @@ export default function AdminPage({ view = "overview" }) {
 		);
 	}
 
-	if (role === "staff") {
-		// Nhân viên ca làm việc tại quầy thu ngân (/), không vào trang quản trị.
+	if (!anyAdminAccess) {
+		// Tài khoản chưa được cấp quyền quản trị nào: làm việc tại quầy thu ngân (/).
 		return <Navigate to="/" replace />;
 	}
 
@@ -1299,10 +1367,26 @@ export default function AdminPage({ view = "overview" }) {
 		);
 	}
 
-	// Quyền Quản lý chỉ được xem/xóa mềm hóa đơn và xem báo cáo cuối ngày,
-	// không vào Tổng quan/cấu hình/cài đặt.
-	if (role === "manager" && view !== "invoices" && view !== "end-of-day") {
-		return <Navigate to="/admin/invoices" replace />;
+	const viewAllowed =
+		view === "end-of-day"
+			? true
+			: view === "overview"
+				? canOverview
+				: view === "invoices"
+					? canInvoicesView
+					: view === "inventory"
+						? canInventoryView || canInventoryEdit
+						: view === "customer-display"
+							? canCustomerDisplay
+							: view === "users"
+								? canUsers
+								: view === "permissions"
+									? canPermissions
+									: view === "settings"
+										? canSettings
+										: false;
+	if (!viewAllowed) {
+		return <Navigate to={fallbackAdminPath} replace />;
 	}
 
 	const summary = (stats && stats.stats) || {
@@ -1343,7 +1427,7 @@ export default function AdminPage({ view = "overview" }) {
 					</div>
 
 					<nav className="admin-view-tabs" aria-label="Khu vực quản trị">
-						{role === "admin" ? (
+						{canOverview ? (
 							<Link
 								to="/admin"
 								className={view === "overview" ? "is-active" : ""}
@@ -1352,14 +1436,16 @@ export default function AdminPage({ view = "overview" }) {
 								Tổng quan
 							</Link>
 						) : null}
-						<Link
-							to="/admin/invoices"
-							className={view === "invoices" ? "is-active" : ""}
-						>
-							<IconReceipt size={16} />
-							Hóa đơn
-						</Link>
-						{role === "admin" ? (
+						{canInvoicesView ? (
+							<Link
+								to="/admin/invoices"
+								className={view === "invoices" ? "is-active" : ""}
+							>
+								<IconReceipt size={16} />
+								Hóa đơn
+							</Link>
+						) : null}
+						{canInventoryView || canInventoryEdit ? (
 							<Link
 								to="/admin/inventory"
 								className={view === "inventory" ? "is-active" : ""}
@@ -1368,7 +1454,7 @@ export default function AdminPage({ view = "overview" }) {
 								Tồn kho
 							</Link>
 						) : null}
-						{role === "admin" ? (
+						{canCustomerDisplay ? (
 							<Link
 								to="/admin/customer-display"
 								className={view === "customer-display" ? "is-active" : ""}
@@ -1377,13 +1463,22 @@ export default function AdminPage({ view = "overview" }) {
 								Màn hình khách
 							</Link>
 						) : null}
-						{role === "admin" ? (
+						{canUsers ? (
 							<Link
 								to="/admin/users"
 								className={view === "users" ? "is-active" : ""}
 							>
 								<IconUsers size={16} />
 								Người dùng
+							</Link>
+						) : null}
+						{canPermissions ? (
+							<Link
+								to="/admin/permissions"
+								className={view === "permissions" ? "is-active" : ""}
+							>
+								<IconLock size={16} />
+								Phân quyền
 							</Link>
 						) : null}
 						<Link
@@ -1423,18 +1518,18 @@ export default function AdminPage({ view = "overview" }) {
 							<IconStore size={17} />
 							Quầy thu ngân
 						</Link>
-						{role === "admin" && nativePrinter ? (
+						{canPrinter && nativePrinter ? (
 							<button
 								type="button"
 								className="btn btn-ghost btn-sm"
 								onClick={() => setPrinterOpen(true)}
-								title="Cài đặt máy in nhiệt K80 (chỉ quản trị viên)"
+								title="Cài đặt máy in nhiệt K80"
 							>
 								<IconPrint size={17} />
 								Máy in
 							</button>
 						) : null}
-						{role === "admin" ? (
+						{canTemplates ? (
 							<button
 								type="button"
 								className="btn btn-ghost btn-sm"
@@ -1466,17 +1561,25 @@ export default function AdminPage({ view = "overview" }) {
 									? "admin-container admin-eod-container"
 									: view === "users"
 										? "admin-container admin-users-container"
-										: view === "settings"
-											? "admin-container admin-settings-container"
-											: "admin-container"
+										: view === "permissions"
+											? "admin-container admin-permissions-container"
+											: view === "settings"
+												? "admin-container admin-settings-container"
+												: "admin-container"
 					}
 				>
-					{view === "users" && role === "admin" ? (
+					{view === "users" && canUsers ? (
 						<AdminUsers
 							currentUser={currentUser}
 							onToast={setToast}
 							onAuthError={expireSession}
 							onCurrentUserChange={setCurrentUser}
+						/>
+					) : view === "permissions" && canPermissions ? (
+						<AdminPermissions
+							currentUser={currentUser}
+							onToast={setToast}
+							onAuthError={expireSession}
 						/>
 					) : view === "invoices" ? (
 						<AdminInvoiceManager
@@ -1499,11 +1602,16 @@ export default function AdminPage({ view = "overview" }) {
 							restoringId={restoringId}
 							pushingId={pushingId}
 							role={role}
-							canManageTemplate={role === "admin"}
-							onDelete={performDeleteInvoice}
-							onDeleteMany={performDeleteMany}
-							onRestore={handleRestoreInvoice}
-							onPushKiotViet={handlePushKiotViet}
+							canManageTemplate={canTemplates}
+							canDelete={canInvoicesDelete}
+							canPush={canInvoicesPush}
+							canRestore={canInvoicesRestore}
+							onDelete={canInvoicesDelete ? performDeleteInvoice : undefined}
+							onDeleteMany={canInvoicesDelete ? performDeleteMany : undefined}
+							onRestore={canInvoicesRestore ? handleRestoreInvoice : undefined}
+							onPushKiotViet={
+								canInvoicesPush ? handlePushKiotViet : undefined
+							}
 							onReprint={reprint}
 							onOpenTemplate={() => setTemplateOpen(true)}
 							shopName={settings.shopName || ""}
@@ -1512,7 +1620,11 @@ export default function AdminPage({ view = "overview" }) {
 							}
 						/>
 					) : view === "inventory" ? (
-						<AdminInventory onToast={setToast} onAuthError={expireSession} />
+						<AdminInventory
+							canEdit={canInventoryEdit}
+							onToast={setToast}
+							onAuthError={expireSession}
+						/>
 					) : view === "customer-display" ? (
 						<AdminCustomerDisplay
 							onToast={setToast}
@@ -1583,15 +1695,17 @@ export default function AdminPage({ view = "overview" }) {
 										Làm mới
 									</button>
 
-									<button
-										type="button"
-										className="btn btn-export btn-sm"
-										onClick={handleExport}
-										disabled={exporting}
-									>
-										<IconDownload size={17} />
-										{exporting ? "Đang xuất..." : "Xuất Excel (CSV)"}
-									</button>
+									{canInvoicesView ? (
+										<button
+											type="button"
+											className="btn btn-export btn-sm"
+											onClick={handleExport}
+											disabled={exporting}
+										>
+											<IconDownload size={17} />
+											{exporting ? "Đang xuất..." : "Xuất Excel (CSV)"}
+										</button>
+									) : null}
 								</div>
 							</div>
 
@@ -1658,8 +1772,9 @@ export default function AdminPage({ view = "overview" }) {
 								</article>
 							</section>
 
-							<div className="admin-grid">
-								<div className="admin-side">
+							<div className={`admin-grid ${canSettings ? "" : "is-single"}`}>
+								{canSettings ? (
+									<div className="admin-side">
 									<section className="panel settings-panel">
 										<div className="panel-head">
 											<div>
@@ -2171,6 +2286,7 @@ export default function AdminPage({ view = "overview" }) {
 										</dl>
 									</section>
 								</div>
+								) : null}
 
 								<section className="panel invoices-panel">
 									<div className="panel-head">
@@ -2191,13 +2307,15 @@ export default function AdminPage({ view = "overview" }) {
 										</div>
 										<div className="panel-head-side">
 											<span className="panel-count">{monthLabel(month)}</span>
-											<Link
-												to="/admin/invoices"
-												className="btn btn-ghost btn-sm"
-											>
-												<IconList size={15} />
-												Quản lý hóa đơn
-											</Link>
+											{canInvoicesView ? (
+												<Link
+													to="/admin/invoices"
+													className="btn btn-ghost btn-sm"
+												>
+													<IconList size={15} />
+													Quản lý hóa đơn
+												</Link>
+											) : null}
 										</div>
 									</div>
 
@@ -2308,7 +2426,7 @@ export default function AdminPage({ view = "overview" }) {
 																	>
 																		<IconPrint size={17} />
 																	</button>
-																	{sync.canPush ? (
+																	{sync.canPush && canInvoicesPush ? (
 																		<button
 																			type="button"
 																			className="icon-btn-sm is-kv"
@@ -2330,23 +2448,25 @@ export default function AdminPage({ view = "overview" }) {
 																			)}
 																		</button>
 																	) : null}
-																	<button
-																		type="button"
-																		className="icon-btn-sm is-danger"
-																		title="Hủy hóa đơn (ẩn khỏi doanh thu, vẫn giữ để đối soát)"
-																		aria-label={`Hủy hóa đơn ${invoice.code}`}
-																		disabled={deletingId === String(invoice.id)}
-																		onClick={event => {
-																			event.stopPropagation();
-																			requestDeleteInvoice(invoice);
-																		}}
-																	>
-																		{deletingId === String(invoice.id) ? (
-																			<span className="spinner spinner-blue spinner-xs" />
-																		) : (
-																			<IconTrash size={16} />
-																		)}
-																	</button>
+																	{canInvoicesDelete ? (
+																		<button
+																			type="button"
+																			className="icon-btn-sm is-danger"
+																			title="Hủy hóa đơn (ẩn khỏi doanh thu, vẫn giữ để đối soát)"
+																			aria-label={`Hủy hóa đơn ${invoice.code}`}
+																			disabled={deletingId === String(invoice.id)}
+																			onClick={event => {
+																				event.stopPropagation();
+																				requestDeleteInvoice(invoice);
+																			}}
+																		>
+																			{deletingId === String(invoice.id) ? (
+																				<span className="spinner spinner-blue spinner-xs" />
+																			) : (
+																				<IconTrash size={16} />
+																			)}
+																		</button>
+																	) : null}
 																	<span
 																		className={`chevron ${isOpen ? "is-open" : ""}`}
 																	>
@@ -2363,10 +2483,18 @@ export default function AdminPage({ view = "overview" }) {
 																			deleting={
 																				deletingId === String(invoice.id)
 																			}
-																			isAdmin={role === "admin"}
+																			isAdmin={canInvoicesRestore}
 																			pushing={pushing}
-																			onPushKiotViet={handlePushKiotViet}
-																			onDelete={requestDeleteInvoice}
+																			onPushKiotViet={
+																				canInvoicesPush
+																					? handlePushKiotViet
+																					: undefined
+																			}
+																			onDelete={
+																				canInvoicesDelete
+																					? requestDeleteInvoice
+																					: undefined
+																			}
 																			onReprint={reprint}
 																		/>
 																	</td>
@@ -2392,11 +2520,13 @@ export default function AdminPage({ view = "overview" }) {
 								</section>
 							</div>
 
-							<AdminOperations
-								database={settings.database}
-								onToast={setToast}
-								onAuthError={expireSession}
-							/>
+							{canSettings ? (
+								<AdminOperations
+									database={settings.database}
+									onToast={setToast}
+									onAuthError={expireSession}
+								/>
+							) : null}
 						</>
 					)}
 				</main>
@@ -2404,7 +2534,7 @@ export default function AdminPage({ view = "overview" }) {
 				<Toast toast={toast} onClose={closeToast} />
 			</div>
 
-			{role === "admin" ? (
+			{canTemplates ? (
 				<ReceiptTemplateEditor
 					open={templateOpen}
 					template={settings.receipt}
@@ -2416,7 +2546,7 @@ export default function AdminPage({ view = "overview" }) {
 				/>
 			) : null}
 
-			{role === "admin" ? (
+			{canPrinter ? (
 				<PrinterSettings
 					open={printerOpen}
 					onClose={() => setPrinterOpen(false)}

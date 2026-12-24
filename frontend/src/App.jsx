@@ -42,6 +42,10 @@ export default function App() {
       />
       <Route path="/admin/settings" element={<AdminPage view="settings" />} />
       <Route path="/admin/users" element={<AdminPage view="users" />} />
+      <Route
+        path="/admin/permissions"
+        element={<AdminPage view="permissions" />}
+      />
       <Route path="/customer" element={<CustomerDisplayPage />} />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>

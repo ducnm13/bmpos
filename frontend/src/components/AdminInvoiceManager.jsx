@@ -101,6 +101,9 @@ export default function AdminInvoiceManager({
 	pushingId = "",
 	role = "manager",
 	canManageTemplate = true,
+	canDelete = true,
+	canPush = true,
+	canRestore = true,
 	onDelete,
 	onDeleteMany,
 	onRestore,
@@ -122,7 +125,7 @@ export default function AdminInvoiceManager({
 	const selectAllRef = useRef(null);
 
 	const bulkDeleting = deletingId === "bulk";
-	const isAdmin = role === "admin";
+	const isAdmin = canRestore;
 
 	const paymentCounts = useMemo(() => {
 		const counts = {};
@@ -484,7 +487,7 @@ export default function AdminInvoiceManager({
 				</aside>
 
 				<div className="kv-inv-main">
-					{selectedInvoices.length ? (
+					{canDelete && selectedInvoices.length ? (
 						<div className="kv-inv-bulkbar">
 							<span>
 								Đã chọn <strong>{formatNumber(selectedInvoices.length)}</strong>{" "}
@@ -516,14 +519,16 @@ export default function AdminInvoiceManager({
 							<thead>
 								<tr>
 									<th className="kv-col-check">
-										<input
-											ref={selectAllRef}
-											type="checkbox"
-											checked={allSelected}
-											onChange={toggleSelectAll}
-											aria-label="Chọn tất cả hóa đơn đang hiển thị"
-											disabled={!filtered.length}
-										/>
+										{canDelete ? (
+											<input
+												ref={selectAllRef}
+												type="checkbox"
+												checked={allSelected}
+												onChange={toggleSelectAll}
+												aria-label="Chọn tất cả hóa đơn đang hiển thị"
+												disabled={!filtered.length}
+											/>
+										) : null}
 									</th>
 									<th>Mã hóa đơn</th>
 									<th>Thời gian (Giờ đi)</th>
@@ -613,12 +618,14 @@ export default function AdminInvoiceManager({
 													className="kv-col-check"
 													onClick={event => event.stopPropagation()}
 												>
-													<input
-														type="checkbox"
-														checked={isSelected}
-														onChange={() => toggleSelected(invoice.id)}
-														aria-label={`Chọn hóa đơn ${invoice.code}`}
-													/>
+													{canDelete ? (
+														<input
+															type="checkbox"
+															checked={isSelected}
+															onChange={() => toggleSelected(invoice.id)}
+															aria-label={`Chọn hóa đơn ${invoice.code}`}
+														/>
+													) : null}
 												</td>
 												<td>
 													<div className="kv-inv-code">
@@ -657,7 +664,7 @@ export default function AdminInvoiceManager({
 													>
 														<IconPrint size={17} />
 													</button>
-													{sync.canPush && onPushKiotViet ? (
+													{sync.canPush && canPush && onPushKiotViet ? (
 														<button
 															type="button"
 															className="icon-btn-sm is-kv"
@@ -676,23 +683,25 @@ export default function AdminInvoiceManager({
 															)}
 														</button>
 													) : null}
-													<button
-														type="button"
-														className="icon-btn-sm is-danger"
-														title="Hủy hóa đơn"
-														aria-label={`Hủy hóa đơn ${invoice.code}`}
-														disabled={deleting || bulkDeleting}
-														onClick={event => {
-															event.stopPropagation();
-															requestDelete(invoice);
-														}}
-													>
-														{deleting ? (
-															<span className="spinner spinner-blue spinner-xs" />
-														) : (
-															<IconTrash size={16} />
-														)}
-													</button>
+													{canDelete ? (
+														<button
+															type="button"
+															className="icon-btn-sm is-danger"
+															title="Hủy hóa đơn"
+															aria-label={`Hủy hóa đơn ${invoice.code}`}
+															disabled={deleting || bulkDeleting}
+															onClick={event => {
+																event.stopPropagation();
+																requestDelete(invoice);
+															}}
+														>
+															{deleting ? (
+																<span className="spinner spinner-blue spinner-xs" />
+															) : (
+																<IconTrash size={16} />
+															)}
+														</button>
+													) : null}
 													<span
 														className={`chevron ${isOpen ? "is-open" : ""}`}
 													>
@@ -709,8 +718,10 @@ export default function AdminInvoiceManager({
 															deleting={deleting}
 															isAdmin={isAdmin}
 															pushing={pushing}
-															onPushKiotViet={onPushKiotViet}
-															onDelete={requestDelete}
+															onPushKiotViet={
+																canPush ? onPushKiotViet : undefined
+															}
+															onDelete={canDelete ? requestDelete : undefined}
 															onReprint={onReprint}
 														/>
 													</td>
@@ -748,11 +759,11 @@ export default function AdminInvoiceManager({
 								Hóa đơn đã hủy ({formatNumber(deletedInvoices.length)})
 							</h2>
 						</div>
-						{isAdmin ? (
+						{canRestore ? (
 							<span className="kv-deleted-badge">Có thể khôi phục</span>
 						) : (
 							<span className="kv-deleted-badge is-locked">
-								Chỉ quản trị viên khôi phục được
+								Chưa được cấp quyền khôi phục
 							</span>
 						)}
 					</div>
@@ -807,7 +818,7 @@ export default function AdminInvoiceManager({
 												{invoice.deleteReason || "—"}
 											</td>
 											<td className="row-actions">
-												{isAdmin && onRestore ? (
+												{canRestore && onRestore ? (
 													<button
 														type="button"
 														className="kv-restore-btn"
