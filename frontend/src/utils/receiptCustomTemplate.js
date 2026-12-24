@@ -4,7 +4,10 @@ import {
 	formatVnd,
 	paymentLabel,
 } from './format.js';
-import { normalizeReceiptTemplate } from './receiptTemplate.js';
+import {
+	isShopQrVisible,
+	normalizeReceiptTemplate,
+} from './receiptTemplate.js';
 
 const MAX_HTML_LENGTH = 30000;
 
@@ -803,8 +806,8 @@ function buildItemsListHtml(invoice, tpl, copy = 'customer') {
 	return `<div class="tpl-items-list">${lines.join('')}</div>`;
 }
 
-function buildShopQrBlockHtml(tpl, imageOnly = false) {
-	if (!tpl || !tpl.showShopQr || !tpl.shopQrImage) return '';
+function buildShopQrBlockHtml(tpl, imageOnly = false, copy = 'customer') {
+	if (!tpl || !isShopQrVisible(tpl, copy) || !tpl.shopQrImage) return '';
 	const src = escapeHtml(tpl.shopQrImage);
 	if (imageOnly) {
 		return `<div class="r-shop-qr"><img class="r-shop-qr-img" src="${src}" alt="QR Shopee Bảo Minh" /></div>`;
@@ -944,7 +947,7 @@ export function renderCustomReceiptHtml(template, invoice, copy = 'customer') {
 			while (holder.firstChild) parent.insertBefore(holder.firstChild, token);
 			parent.removeChild(token);
 		} else if (key === 'shopQr' || key === 'shopQrOnly') {
-			const html = buildShopQrBlockHtml(tpl, key === 'shopQrOnly');
+			const html = buildShopQrBlockHtml(tpl, key === 'shopQrOnly', copy);
 			if (!html) {
 				parent.removeChild(token);
 				continue;
@@ -961,12 +964,10 @@ export function renderCustomReceiptHtml(template, invoice, copy = 'customer') {
 		}
 	}
 
-	// Mẫu HTML tùy chỉnh chưa có token QR (hoặc ảnh QR): tự chèn QR Shopee theo cấu hình
-	// "Hiển thị QR trên hóa đơn" để mọi mẫu đã lưu trước đây cũng có QR khi in.
-	// Phiếu bếp không tự chèn QR (chỉ chèn khi mẫu có token shopQr/shopQrOnly).
+	// Mẫu HTML tùy chỉnh chưa có token QR (hoặc ảnh QR): tự chèn QR Shopee theo công tắc
+	// "Hiển thị QR" của từng liên để mọi mẫu đã lưu trước đây cũng có QR khi in.
 	if (
-		copy !== 'kitchen' &&
-		tpl.showShopQr &&
+		isShopQrVisible(tpl, copy) &&
 		tpl.shopQrImage &&
 		!root.querySelector('.r-shop-qr, img')
 	) {

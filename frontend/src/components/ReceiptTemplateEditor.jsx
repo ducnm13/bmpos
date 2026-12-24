@@ -32,6 +32,12 @@ function copyField(copy) {
   return customHtmlFieldForCopy(copy);
 }
 
+function qrToggleFieldForCopy(copy) {
+  if (copy === 'kitchen') return 'showShopQrKitchen';
+  if (copy === 'shop') return 'showShopQrShop';
+  return 'showShopQrCustomer';
+}
+
 function hasAnyCustomHtml(template) {
   return COPY_TABS.some((item) => String(template?.[item.field] || '').trim());
 }
@@ -1084,12 +1090,21 @@ export default function ReceiptTemplateEditor({
                   <h3>QR Shopee trong bill</h3>
                   <span>Áp dụng khi in liên khách / liên quầy</span>
                 </div>
-                <ToggleRow
-                  title="Hiển thị QR trên hóa đơn"
-                  desc="In kèm khối QR Shopee (ảnh + tiêu đề + lời nhắn) dưới phần tổng cộng hoặc tự chèn khi mẫu chưa có token QR."
-                  checked={Boolean(draft.showShopQr)}
-                  onChange={(value) => updateField('showShopQr', value)}
-                />
+                {COPY_TABS.map((item) => (
+                  <ToggleRow
+                    key={item.key}
+                    title={`Hiển thị QR trên ${item.label.toLowerCase()}`}
+                    desc={
+                      item.key === 'kitchen'
+                        ? 'In khối QR Shopee trên phiếu bếp (mặc định tắt).'
+                        : `In khối QR Shopee trên ${item.label.toLowerCase()} (ảnh + tiêu đề + lời nhắn, hoặc tự chèn khi mẫu chưa có token QR).`
+                    }
+                    checked={Boolean(draft[qrToggleFieldForCopy(item.key)])}
+                    onChange={(value) =>
+                      updateField(qrToggleFieldForCopy(item.key), value)
+                    }
+                  />
+                ))}
                 <div className="tpl-qr-editor">
                   <div className="tpl-qr-preview">
                     {draft.shopQrImage ? (

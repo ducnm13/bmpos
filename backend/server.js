@@ -89,6 +89,9 @@ const DEFAULT_CONFIG = {
 		customHtmlKitchen: "",
 		// QR Shopee / QR bán hàng in trong hóa đơn (liên khách & liên quầy).
 		showShopQr: true,
+		showShopQrCustomer: true,
+		showShopQrShop: true,
+		showShopQrKitchen: false,
 		shopQrImage: "/shop-qr.png",
 		shopQrTitle: "CHÍNH THỨC",
 		shopQrSubtitle: "Đại Lý Ủy Quyền Chính Hãng Của Bảo Minh Đã Có Trên Shopee",
@@ -323,8 +326,26 @@ function normalizeReceiptTemplate(raw) {
 		if (typeof value !== "string") return fallback;
 		return value.trim().slice(0, RECEIPT_TEXT_FIELDS[key] || htmlLimit);
 	};
+	const legacyShowShopQr =
+		typeof source.showShopQr === "boolean" ? source.showShopQr : true;
 
 	for (const key of Object.keys(base)) {
+		if (key === "showShopQr") {
+			receipt.showShopQr = legacyShowShopQr;
+			continue;
+		}
+		if (key === "showShopQrCustomer" || key === "showShopQrShop") {
+			receipt[key] =
+				typeof source[key] === "boolean"
+					? source[key]
+					: legacyShowShopQr;
+			continue;
+		}
+		if (key === "showShopQrKitchen") {
+			receipt[key] =
+				typeof source[key] === "boolean" ? source[key] : false;
+			continue;
+		}
 		if (typeof base[key] === "boolean") {
 			receipt[key] =
 				source[key] === undefined ? base[key] : Boolean(source[key]);
@@ -364,8 +385,9 @@ function normalizeReceiptTemplate(raw) {
 				: base[key];
 	}
 
-	// Tương thích cũ: customHtml phản chiếu mẫu liên khách.
+	// Tương thích cũ: customHtml phản chiếu mẫu liên khách; showShopQr phản chiếu QR liên khách.
 	receipt.customHtml = receipt.customHtmlCustomer || "";
+	receipt.showShopQr = receipt.showShopQrCustomer;
 
 	return receipt;
 }
@@ -2008,13 +2030,7 @@ function invoiceToCsvRow(invoice) {
 		formatDateTimeVN(invoice.createdAt),
 		invoice.month,
 		invoice.branchName || "",
-		invoice.paymentMethod === "transfer"
-			? "Chuyển khoản"
-			: invoice.paymentMethod === "card"
-				? "Thẻ"
-				: invoice.paymentMethod === "wallet"
-					? "Ví điện tử"
-					: "Tiền mặt",
+		invoice.paymentMethod === "cash" ? "Tiền mặt" : "Chuyển khoản",
 		(invoice.items || []).reduce((sum, item) => sum + item.quantity, 0),
 		itemsText,
 		invoice.baseTotal,
@@ -2310,6 +2326,13 @@ const PERMISSION_DEFS = [
 		group: "Tổng quan & hóa đơn",
 		label: "Hủy hóa đơn (xóa mềm)",
 		description: "Hủy hóa đơn khỏi doanh thu nhưng vẫn giữ dữ liệu để đối soát (cần quyền xem hóa đơn).",
+		defaultRoles: ["manager"],
+	},
+	{
+		key: "invoices.edit_payment",
+		group: "Tổng quan & hóa đơn",
+		label: "Sửa phương thức thanh toán",
+		description: "Đổi Tiền mặt ↔ Chuyển khoản sau khi thanh toán; lưu lịch sử người sửa, thời gian và lý do (cần quyền xem hóa đơn).",
 		defaultRoles: ["manager"],
 	},
 	{
@@ -4622,7 +4645,9 @@ async function syncDueKiotVietInvoices() {
 
 /* --------------------------- Checkout ---------------------------- */
 
-const PAYMENT_METHODS = new Set(["cash", "transfer", "card", "wallet"]);
+const PAYMENT_METHODS = new Set(["cash", "transfer"]);
+const PAYMENT_METHOD_LABELS = { cash: "Tiền mặt", transfer: "Chuyển khoản" };
+const PAYMENT_METHOD_VALUES = new Set(["cash", "transfer"]);
 
 app.post("/api/orders/checkout", async (req, res) => {
 	try {
@@ -4737,9 +4762,16 @@ app.post("/api/orders/checkout", async (req, res) => {
 			});
 		}
 
-		const paymentMethod = PAYMENT_METHODS.has(body.paymentMethod)
-			? body.paymentMethod
-			: "cash";
+		const requestedPaymentMethod =
+			body.paymentMethod === undefined || body.paymentMethod === ""
+				? "cash"
+				: String(body.paymentMethod);
+		if (!PAYMENT_METHODS.has(requestedPaymentMethod)) {
+			return res.status(400).json({
+				error: "Phương thức thanh toán chỉ hỗ trợ Tiền mặt hoặc Chuyển khoản.",
+			});
+		}
+		const paymentMethod = requestedPaymentMethod;
 		const totals = computeInvoiceTotals(
 			normalizedItems,
 			body.discountBase,
@@ -4748,11 +4780,17 @@ app.post("/api/orders/checkout", async (req, res) => {
 			resolveCategoryMarkup,
 		);
 
+		let invoiceSequence;
+		try {
+			invoiceSequence = await db.nextInvoiceSequence();
+		} catch (error) {
+			return res.status(503).json({
+				error: `Không cấp được số hóa đơn (MySQL): ${error.message}`,
+			});
+		}
 		const now = new Date();
 		const month = monthKey(now);
-		const localCode = `BM${datePartsVN(now).year}${datePartsVN(now).month}${datePartsVN(now).day}-${String(
-			Date.now(),
-		).slice(-6)}`;
+		const localCode = `BM${String(invoiceSequence).padStart(4, "0")}`;
 		const id = crypto.randomUUID();
 
 		/* Bàn/thẻ: xác thực lại với DB, không tin tên bàn từ trình duyệt. */
@@ -5005,9 +5043,10 @@ function buildStats(invoices) {
 				(sum, item) => sum + toNumber(item.quantity),
 				0,
 			);
-			acc.payment[invoice.paymentMethod || "cash"] =
-				(acc.payment[invoice.paymentMethod || "cash"] || 0) +
-				toNumber(invoice.customerTotal);
+			const paymentKey =
+				invoice.paymentMethod === "cash" ? "cash" : "transfer";
+			acc.payment[paymentKey] =
+				(acc.payment[paymentKey] || 0) + toNumber(invoice.customerTotal);
 			return acc;
 		},
 		{
@@ -5018,7 +5057,7 @@ function buildStats(invoices) {
 			customerRevenue: 0,
 			partnerShare: 0,
 			items: 0,
-			payment: { cash: 0, transfer: 0, card: 0 },
+			payment: { cash: 0, transfer: 0 },
 		},
 	);
 
@@ -5286,6 +5325,119 @@ app.delete("/api/admin/invoices/:id", requirePermission("invoices.delete"), asyn
 	}
 });
 
+app.patch(
+	"/api/admin/invoices/:id/payment-method",
+	requirePermission("invoices.edit_payment"),
+	async (req, res) => {
+		try {
+			if (!db.isAvailable()) {
+				return res.status(503).json({
+					error: "MySQL chưa sẵn sàng để cập nhật hóa đơn.",
+				});
+			}
+			const invoice = await findInvoiceById(req.params.id, req.query.month);
+			if (!invoice) {
+				return res.status(404).json({ error: "Không tìm thấy hóa đơn." });
+			}
+			if (invoice.deletedAt) {
+				return res.status(409).json({
+					error: "Hóa đơn đã xóa mềm, không thể sửa phương thức thanh toán.",
+				});
+			}
+			const nextMethod = String((req.body && req.body.paymentMethod) || "").trim();
+			if (!PAYMENT_METHOD_VALUES.has(nextMethod)) {
+				return res.status(400).json({
+					error:
+						"Phương thức thanh toán chỉ hỗ trợ Tiền mặt hoặc Chuyển khoản.",
+				});
+			}
+			const previousMethod = ["cash", "transfer"].includes(
+				invoice.paymentMethod,
+			)
+				? invoice.paymentMethod
+				: ["card", "wallet"].includes(invoice.paymentMethod)
+					? "transfer"
+					: "cash";
+			if (
+				["cash", "transfer"].includes(String(invoice.paymentMethod || "")) &&
+				previousMethod === nextMethod
+			) {
+				return res.status(400).json({
+					error: "Hóa đơn đang dùng đúng phương thức thanh toán này.",
+				});
+			}
+			const reason = String((req.body && req.body.reason) || "")
+				.trim()
+				.slice(0, 255);
+			const changedAt = new Date().toISOString();
+			const customerTotal = Math.max(0, roundVnd(invoice.customerTotal));
+			const updated = {
+				...invoice,
+				paymentMethod: nextMethod,
+			};
+			if (nextMethod === "cash") {
+				updated.cashReceived = customerTotal;
+				updated.changeDue = 0;
+				updated.bankQrUrl = "";
+			} else {
+				updated.cashReceived = 0;
+				updated.changeDue = 0;
+				const transferContent = String(
+					invoice.transferContent ||
+						`${bankConfig.addInfoPrefix || "BML"} ${invoice.code || ""}`,
+				).trim();
+				updated.transferContent = transferContent;
+				updated.bankQrUrl = buildVietQrUrl(customerTotal, transferContent);
+			}
+			const history = Array.isArray(invoice.paymentHistory)
+				? invoice.paymentHistory.slice(-49)
+				: [];
+			history.push({
+				at: changedAt,
+				from: previousMethod,
+				fromLabel: PAYMENT_METHOD_LABELS[previousMethod],
+				to: nextMethod,
+				toLabel: PAYMENT_METHOD_LABELS[nextMethod],
+				byId: req.auth.id,
+				byName: req.auth.displayName || "",
+				byUsername: req.auth.username || "",
+				byRole: req.auth.role || "",
+				reason,
+			});
+			updated.paymentHistory = history;
+			const saved = await db.updateInvoicePaymentRecord(
+				invoice.id,
+				nextMethod,
+				updated,
+			);
+			if (!saved) {
+				return res.status(409).json({
+					error: "Không cập nhật được hóa đơn (có thể vừa bị xóa mềm).",
+				});
+			}
+			appendAdminAudit({
+				action: "invoice.payment-update",
+				role: req.auth.role,
+				invoiceId: invoice.id,
+				code: invoice.code,
+				month: invoice.month || "",
+				from: previousMethod,
+				to: nextMethod,
+				reason,
+				...auditActor(req),
+				...auditClient(req),
+			});
+			res.json({
+				ok: true,
+				invoice: updated,
+				message: `Đã cập nhật ${invoice.code} sang ${PAYMENT_METHOD_LABELS[nextMethod]}.`,
+			});
+		} catch (error) {
+			res.status(500).json({ error: error.message });
+		}
+	},
+);
+
 app.post("/api/admin/invoices/:id/restore", requirePermission("invoices.restore"), async (req, res) => {
 	try {
 		const invoice = await findInvoiceById(req.params.id, req.query.month);
@@ -5385,7 +5537,7 @@ app.post("/api/admin/invoices/:id/restore", requirePermission("invoices.restore"
 	}
 });
 
-const PAYMENT_KEYS = ["cash", "transfer", "card", "wallet"];
+const PAYMENT_KEYS = ["cash", "transfer"];
 const EOD_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 function emptyPaymentBucket() {
@@ -5442,9 +5594,10 @@ function buildEndOfDayReport(date, activeInvoices, deletedOnDay, generatedBy) {
 		report.revenue += toNumber(invoice.customerTotal);
 		report.baseRevenue += toNumber(invoice.baseAfterDiscount);
 		report.partnerShare += toNumber(invoice.partnerShare);
-		const method = PAYMENT_KEYS.includes(invoice.paymentMethod)
-			? invoice.paymentMethod
-			: "cash";
+		const legacyNonCash = ["transfer", "card", "wallet"].includes(
+			invoice.paymentMethod,
+		);
+		const method = legacyNonCash ? "transfer" : "cash";
 		payment[method].count += 1;
 		payment[method].amount += toNumber(invoice.customerTotal);
 		if (method === "cash") {

@@ -148,6 +148,10 @@ const SCHEMA_SQL = [
 		KEY idx_created (created_at),
 		KEY idx_table (table_id)
 	) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+	`CREATE TABLE IF NOT EXISTS invoice_counters (
+		name VARCHAR(32) NOT NULL PRIMARY KEY,
+		value BIGINT NOT NULL DEFAULT 0
+	) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
 	`CREATE TABLE IF NOT EXISTS app_users (
 		id INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
 		username VARCHAR(64) NOT NULL,
@@ -242,6 +246,7 @@ async function initDatabase() {
 		await ensureInvoiceColumns();
 		await ensureUserColumns();
 		await seedDefaults();
+		await seedInvoiceCounter();
 		available = true;
 		lastError = "";
 		return { available: true, database: databaseName };
@@ -1034,6 +1039,57 @@ async function restoreInvoiceRecord(id, invoicePayload) {
 	return result.affectedRows > 0;
 }
 
+async function updateInvoicePaymentRecord(id, paymentMethod, invoicePayload) {
+	if (!isAvailable() || !id) return false;
+	const [result] = await pool.query(
+		`UPDATE invoices
+		 SET payment_method = ?, payload = ?
+		 WHERE id = ? AND deleted_at IS NULL`,
+		[String(paymentMethod || "cash"), JSON.stringify(invoicePayload), String(id)],
+	);
+	return result.affectedRows > 0;
+}
+
+async function seedInvoiceCounter() {
+	if (!isAvailable()) return;
+	const [rows] = await pool.query(
+		"SELECT value FROM invoice_counters WHERE name = 'invoice' LIMIT 1",
+	);
+	if (rows.length) return;
+	const [countRows] = await pool.query(
+		"SELECT COUNT(*) AS count FROM invoices",
+	);
+	const [shortRows] = await pool.query(
+		"SELECT MAX(CAST(SUBSTRING(code, 3) AS UNSIGNED)) AS maxSeq FROM invoices WHERE code REGEXP '^BM[0-9]+$'",
+	);
+	const initial = Math.max(
+		Number(countRows[0] && countRows[0].count) || 0,
+		Number(shortRows[0] && shortRows[0].maxSeq) || 0,
+	);
+	await pool.query(
+		"INSERT IGNORE INTO invoice_counters (name, value) VALUES ('invoice', ?)",
+		[initial],
+	);
+}
+
+async function nextInvoiceSequence() {
+	if (!isAvailable()) throw new Error("MySQL chưa sẵn sàng.");
+	const connection = await pool.getConnection();
+	try {
+		await connection.query(
+			"INSERT INTO invoice_counters (name, value) VALUES ('invoice', LAST_INSERT_ID(1)) ON DUPLICATE KEY UPDATE value = LAST_INSERT_ID(value + 1)",
+		);
+		const [rows] = await connection.query("SELECT LAST_INSERT_ID() AS value");
+		const sequence = Number(rows[0] && rows[0].value);
+		if (!Number.isFinite(sequence) || sequence < 1) {
+			throw new Error("Không đọc được số thứ tự hóa đơn.");
+		}
+		return sequence;
+	} finally {
+		connection.release();
+	}
+}
+
 async function listInvoiceMonths() {
 	if (!isAvailable()) return [];
 	const [rows] = await pool.query(
@@ -1124,6 +1180,8 @@ module.exports = {
 	saveInvoiceRecord,
 	softDeleteInvoiceRecord,
 	restoreInvoiceRecord,
+	updateInvoicePaymentRecord,
+	nextInvoiceSequence,
 	listInvoicesByMonth,
 	findInvoiceRecord,
 	listInvoiceMonths,

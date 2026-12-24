@@ -14,9 +14,7 @@ import {
 
 export const PAYMENT_OPTIONS = [
   { key: 'cash', label: 'Tiền mặt' },
-  { key: 'transfer', label: 'Chuyển khoản' },
-  { key: 'card', label: 'Thẻ' },
-  { key: 'wallet', label: 'Ví' }
+  { key: 'transfer', label: 'Chuyển khoản' }
 ];
 
 // Tiền mặt: mặc định thu đúng số tiền cần trả (không cần chọn/ nhập tiền khách đưa).
@@ -350,13 +348,6 @@ export default function PaymentModal({
                 </div>
               ) : null}
 
-              {paymentMethod === 'card' || paymentMethod === 'wallet' ? (
-                <p className="payment-hint">
-                  {paymentMethod === 'card'
-                    ? 'Quẹt thẻ trên máy POS ngân hàng, sau đó xác nhận đã thu tiền.'
-                    : 'Khách quét ví điện tử, sau đó xác nhận đã nhận thanh toán.'}
-                </p>
-              ) : null}
             </div>
 
             {paymentMethod === 'transfer' && !qrReady ? (

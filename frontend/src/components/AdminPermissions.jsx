@@ -16,6 +16,7 @@ const ROLE_LABELS = {
 
 const INVOICE_ACTION_KEYS = [
 	"invoices.delete",
+	"invoices.edit_payment",
 	"invoices.push",
 	"invoices.restore",
 ];

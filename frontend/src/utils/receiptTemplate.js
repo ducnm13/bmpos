@@ -33,6 +33,9 @@ export const DEFAULT_RECEIPT_TEMPLATE = Object.freeze({
 	customHtmlShop: "",
 	customHtmlKitchen: "",
 	showShopQr: true,
+	showShopQrCustomer: true,
+	showShopQrShop: true,
+	showShopQrKitchen: false,
 	shopQrImage: "/shop-qr.png",
 	shopQrTitle: "CHÍNH THỨC",
 	shopQrSubtitle: "Đại Lý Ủy Quyền Chính Hãng Của Bảo Minh Đã Có Trên Shopee",
@@ -92,10 +95,26 @@ export function normalizeReceiptTemplate(raw) {
 		typeof source.customHtmlKitchen === "string"
 			? source.customHtmlKitchen.trim().slice(0, limit)
 			: "";
+	const legacyShowShopQr =
+		typeof source.showShopQr === "boolean" ? source.showShopQr : true;
 
 	for (const key of Object.keys(DEFAULT_RECEIPT_TEMPLATE)) {
 		const fallback = DEFAULT_RECEIPT_TEMPLATE[key];
 		if (typeof fallback === "boolean") {
+			if (key === "showShopQr") {
+				template[key] = legacyShowShopQr;
+				continue;
+			}
+			if (key === "showShopQrCustomer" || key === "showShopQrShop") {
+				template[key] =
+					typeof source[key] === "boolean" ? source[key] : legacyShowShopQr;
+				continue;
+			}
+			if (key === "showShopQrKitchen") {
+				template[key] =
+					typeof source[key] === "boolean" ? source[key] : false;
+				continue;
+			}
 			template[key] =
 				source[key] === undefined ? fallback : Boolean(source[key]);
 			continue;
@@ -131,11 +150,34 @@ export function normalizeReceiptTemplate(raw) {
 				: fallback;
 	}
 
+	// Tương thích cũ: showShopQr phản chiếu QR liên khách.
+	template.showShopQr = template.showShopQrCustomer;
 	return template;
 }
 
+/** QR Shopee có hiển thị trên liên không (mặc định: khách + quầy bật, bếp tắt). */
+export function isShopQrVisible(template, copy = "customer") {
+	const source =
+		template && typeof template === "object" ? template : {};
+	const legacy =
+		typeof source.showShopQr === "boolean" ? source.showShopQr : true;
+	if (copy === "kitchen") {
+		return typeof source.showShopQrKitchen === "boolean"
+			? source.showShopQrKitchen
+			: false;
+	}
+	if (copy === "shop") {
+		return typeof source.showShopQrShop === "boolean"
+			? source.showShopQrShop
+			: legacy;
+	}
+	return typeof source.showShopQrCustomer === "boolean"
+		? source.showShopQrCustomer
+		: legacy;
+}
+
 export const SAMPLE_RECEIPT_INVOICE = {
-	code: "BM20261207-123456",
+	code: "BM0001",
 	kiotvietCode: "1150-17",
 	createdAt: new Date().toISOString(),
 	cashierName: "Thu ngân",
@@ -146,7 +188,7 @@ export const SAMPLE_RECEIPT_INVOICE = {
 	promoDiscount: 10000,
 	cashReceived: 0,
 	changeDue: 0,
-	transferContent: "BML BM20261207-123456",
+	transferContent: "BML BM0001",
 	bankQrUrl: "",
 	markupPercent: 10,
 	shopSnapshot: {

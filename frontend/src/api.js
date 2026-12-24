@@ -172,6 +172,14 @@ export const api = {
       auth: true,
     }),
 
+  updateInvoicePaymentMethod: (id, payload, month = '') =>
+    request(
+      `/admin/invoices/${encodeURIComponent(id)}/payment-method${
+        month ? `?month=${encodeURIComponent(month)}` : ''
+      }`,
+      { method: 'PATCH', body: payload, auth: true }
+    ),
+
   getPermissions: () => request('/admin/permissions', { auth: true }),
 
   updateUserPermissions: (id, payload) =>

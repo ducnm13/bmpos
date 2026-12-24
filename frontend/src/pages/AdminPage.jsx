@@ -410,6 +410,26 @@ export default function AdminPage({ view = "overview" }) {
 
 	const closeToast = useCallback(() => setToast(null), []);
 
+	const handlePaymentUpdated = useCallback(updatedInvoice => {
+		if (!updatedInvoice) return;
+		setStats(previous => {
+			if (!previous) return previous;
+			const replace = list =>
+				Array.isArray(list)
+					? list.map(invoice =>
+							String(invoice.id) === String(updatedInvoice.id)
+								? updatedInvoice
+								: invoice,
+						)
+					: list;
+			return {
+				...previous,
+				invoices: replace(previous.invoices),
+				deletedInvoices: replace(previous.deletedInvoices),
+			};
+		});
+	}, []);
+
 	const permissions = useMemo(
 		() => currentUser?.permissions || {},
 		[currentUser],
@@ -422,6 +442,7 @@ export default function AdminPage({ view = "overview" }) {
 	const canOverview = can("overview.view");
 	const canInvoicesView = can("invoices.view");
 	const canInvoicesDelete = can("invoices.delete");
+	const canInvoicesEditPayment = can("invoices.edit_payment");
 	const canInvoicesPush = can("invoices.push");
 	const canInvoicesRestore = can("invoices.restore");
 	const canInventoryView = can("inventory.view");
@@ -437,6 +458,7 @@ export default function AdminPage({ view = "overview" }) {
 		canOverview ||
 		canInvoicesView ||
 		canInvoicesDelete ||
+		canInvoicesEditPayment ||
 		canInvoicesPush ||
 		canInvoicesRestore ||
 		canInventoryView ||
@@ -1604,8 +1626,12 @@ export default function AdminPage({ view = "overview" }) {
 							role={role}
 							canManageTemplate={canTemplates}
 							canDelete={canInvoicesDelete}
+							canEditPayment={canInvoicesEditPayment}
 							canPush={canInvoicesPush}
 							canRestore={canInvoicesRestore}
+							onToast={setToast}
+							onAuthError={expireSession}
+							onPaymentUpdated={handlePaymentUpdated}
 							onDelete={canInvoicesDelete ? performDeleteInvoice : undefined}
 							onDeleteMany={canInvoicesDelete ? performDeleteMany : undefined}
 							onRestore={canInvoicesRestore ? handleRestoreInvoice : undefined}

@@ -5,7 +5,10 @@ import {
 	formatReceiptDateTime,
 	paymentLabel,
 } from "../utils/format.js";
-import { normalizeReceiptTemplate } from "../utils/receiptTemplate.js";
+import {
+	isShopQrVisible,
+	normalizeReceiptTemplate,
+} from "../utils/receiptTemplate.js";
 import { renderCustomReceiptHtml } from "../utils/receiptCustomTemplate.js";
 
 const COPY_LABELS = {
@@ -96,6 +99,7 @@ export function KitchenReceipt({ invoice, template }) {
 			<div className="r-divider" />
 			<div className="r-kitchen-total">Tổng {totalQuantity} món</div>
 			{tpl.kitchenNote ? <div className="r-note">{tpl.kitchenNote}</div> : null}
+			<ShopQrBlock tpl={tpl} copy="kitchen" />
 			<div className="r-footer">
 				{tpl.footerText ? `${tpl.footerText} · ` : ""}In lúc{" "}
 				{formatReceiptDateTime(new Date().toISOString())}
@@ -104,8 +108,8 @@ export function KitchenReceipt({ invoice, template }) {
 	);
 }
 
-export function ShopQrBlock({ tpl, className = "" }) {
-	if (!tpl || !tpl.showShopQr || !tpl.shopQrImage) return null;
+export function ShopQrBlock({ tpl, className = "", copy = "customer" }) {
+	if (!tpl || !isShopQrVisible(tpl, copy) || !tpl.shopQrImage) return null;
 	return (
 		<div className={`r-shop-qr ${className}`.trim()}>
 			{tpl.shopQrTitle ? (
@@ -432,7 +436,7 @@ export function Receipt({ invoice, copy, template }) {
 				</>
 			)}
 
-			<ShopQrBlock tpl={tpl} />
+			<ShopQrBlock tpl={tpl} copy={copy} />
 
 			<div className="r-footer">
 				{footerPrefix}In lúc {formatReceiptDateTime(new Date().toISOString())}

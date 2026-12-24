@@ -100,10 +100,7 @@ export function monthLabel(key) {
 }
 
 export function paymentLabel(method) {
-  if (method === 'transfer') return 'Chuyển khoản';
-  if (method === 'card') return 'Thẻ';
-  if (method === 'wallet') return 'Ví điện tử';
-  return 'Tiền mặt';
+  return method === 'cash' ? 'Tiền mặt' : 'Chuyển khoản';
 }
 
 // Nhãn phân loại hiển thị kiểu KiotViet: "M · ly" → "M - ly".

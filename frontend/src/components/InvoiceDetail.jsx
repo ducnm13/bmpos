@@ -1,7 +1,7 @@
 import { Fragment } from "react";
-import { formatVnd } from "../utils/format.js";
+import { formatDateTime, formatVnd, paymentLabel } from "../utils/format.js";
 import { kiotvietSyncInfo } from "../utils/kiotvietSync.js";
-import { IconBolt, IconPrint, IconTrash, IconWarning } from "./Icons.jsx";
+import { IconBolt, IconEdit, IconPrint, IconTrash, IconWarning } from "./Icons.jsx";
 
 /**
  * Phần chi tiết mở rộng của một hóa đơn trong trang quản trị.
@@ -15,8 +15,12 @@ export default function InvoiceDetail({
 	onPushKiotViet,
 	onDelete,
 	onReprint,
+	onEditPayment,
 }) {
 	const sync = kiotvietSyncInfo(invoice);
+	const paymentHistory = Array.isArray(invoice.paymentHistory)
+		? invoice.paymentHistory
+		: [];
 	// Chỉ hiện nút đẩy khi có quyền (component cha truyền onPushKiotViet).
 	const canPush = Boolean(sync.canPush && onPushKiotViet);
 	return (
@@ -51,6 +55,10 @@ export default function InvoiceDetail({
 				<div>
 					<span>Chia đối tác</span>
 					<strong>{formatVnd(invoice.partnerShare)}</strong>
+				</div>
+				<div>
+					<span>Thanh toán</span>
+					<strong>{paymentLabel(invoice.paymentMethod)}</strong>
 				</div>
 			</div>
 
@@ -134,6 +142,17 @@ export default function InvoiceDetail({
 								: "Hóa đơn lưu nội bộ, chưa đồng bộ KiotViet."}
 				</span>
 				<div className="detail-footer-actions">
+					{onEditPayment ? (
+						<button
+							type="button"
+							className="btn btn-ghost btn-sm"
+							onClick={() => onEditPayment(invoice)}
+							title="Sửa phương thức thanh toán sau khi đã thanh toán (có lưu vết)"
+						>
+							<IconEdit size={16} />
+							Sửa thanh toán
+						</button>
+					) : null}
 					{canPush ? (
 						<button
 							type="button"
@@ -168,6 +187,30 @@ export default function InvoiceDetail({
 					</button>
 				</div>
 			</div>
+
+			{paymentHistory.length ? (
+				<div className="payment-history" aria-label="Lịch sử sửa phương thức thanh toán">
+					<div className="payment-history-title">
+						Lịch sử sửa phương thức thanh toán
+					</div>
+					<ul>
+						{paymentHistory.map((entry, index) => (
+							<li key={`${entry.at || index}-${index}`}>
+								<span>
+									{formatDateTime(entry.at)}
+									{" · "}
+									{entry.byName || entry.byUsername || "Không rõ"}
+									{entry.byUsername ? ` (@${entry.byUsername})` : ""}
+								</span>
+								<span>
+									{paymentLabel(entry.from)} → {paymentLabel(entry.to)}
+									{entry.reason ? ` · Lý do: ${entry.reason}` : ""}
+								</span>
+							</li>
+						))}
+					</ul>
+				</div>
+			) : null}
 		</div>
 	);
 }

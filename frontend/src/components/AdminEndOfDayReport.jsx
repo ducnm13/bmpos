@@ -8,7 +8,6 @@ import {
 import {
 	IconBank,
 	IconCalendar,
-	IconCard,
 	IconCash,
 	IconPrint,
 	IconReceipt,
@@ -23,8 +22,6 @@ const VN_TZ = 'Asia/Ho_Chi_Minh';
 const PAYMENT_METHODS = [
 	{ key: 'cash', label: 'Tiền mặt', Icon: IconCash },
 	{ key: 'transfer', label: 'Chuyển khoản', Icon: IconBank },
-	{ key: 'card', label: 'Thẻ', Icon: IconCard },
-	{ key: 'wallet', label: 'Ví điện tử', Icon: IconWallet },
 ];
 
 function todayDateKey() {
@@ -107,8 +104,6 @@ export function EndOfDayReceipt({ report, shop }) {
 	const printedAt = report.printedAt || report.generatedAt;
 	const cash = paymentBucket(report, 'cash');
 	const transfer = paymentBucket(report, 'transfer');
-	const card = paymentBucket(report, 'card');
-	const wallet = paymentBucket(report, 'wallet');
 	const branchName =
 		report.branchName ||
 		(shop && (shop.branchName || shop.shopName)) ||
@@ -142,9 +137,6 @@ export function EndOfDayReceipt({ report, shop }) {
 				<div className="eod-block-title">Phương thức thanh toán</div>
 				<EodRow label="Tiền mặt" value={cash.amount} />
 				<EodRow label="Chuyển khoản" value={transfer.amount} />
-				<EodRow label="Thẻ" value={card.amount} />
-				<EodRow label="Ví điện tử" value={wallet.amount} />
-				<EodRow label="Điểm" value={0} />
 			</div>
 
 			<div className="eod-block">
@@ -249,10 +241,6 @@ export default function AdminEndOfDayReport({
 
 	const revenue = report ? Number(report.revenue) || 0 : 0;
 	const cash = paymentBucket(report, 'cash');
-	const cardWalletAmount =
-		paymentBucket(report, 'card').amount + paymentBucket(report, 'wallet').amount;
-	const cardWalletCount =
-		paymentBucket(report, 'card').count + paymentBucket(report, 'wallet').count;
 
 	return (
 		<section className="eod-page">
@@ -367,16 +355,6 @@ export default function AdminEndOfDayReport({
 								<small>
 									{formatNumber(paymentBucket(report, 'transfer').count)} đơn
 								</small>
-							</div>
-						</article>
-						<article className="eod-kpi is-violet">
-							<span className="eod-kpi-icon">
-								<IconCard size={20} />
-							</span>
-							<div>
-								<span className="eod-kpi-label">Thẻ &amp; ví điện tử</span>
-								<strong>{formatVnd(cardWalletAmount)}</strong>
-								<small>{formatNumber(cardWalletCount)} đơn</small>
 							</div>
 						</article>
 						<article className="eod-kpi is-amber">

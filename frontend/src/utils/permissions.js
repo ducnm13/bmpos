@@ -11,6 +11,7 @@ export const ADMIN_ACCESS_KEYS = [
 	"overview.view",
 	"invoices.view",
 	"invoices.delete",
+	"invoices.edit_payment",
 	"invoices.push",
 	"invoices.restore",
 	"inventory.view",

@@ -1,16 +1,19 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
+import { api } from "../api.js";
 import {
 	formatNumber,
 	formatTime,
 	formatVnd,
 	normalizeVi,
+	paymentLabel,
 } from "../utils/format.js";
 import {
 	IconBolt,
 	IconChevron,
 	IconClose,
 	IconDownload,
+	IconEdit,
 	IconList,
 	IconPlus,
 	IconPrint,
@@ -27,8 +30,6 @@ import { kiotvietSyncInfo } from "../utils/kiotvietSync.js";
 const PAYMENT_FILTERS = [
 	{ key: "cash", label: "Tiền mặt" },
 	{ key: "transfer", label: "Chuyển khoản" },
-	{ key: "card", label: "Thẻ" },
-	{ key: "wallet", label: "Ví điện tử" },
 ];
 
 const SOURCE_FILTERS = [
@@ -102,6 +103,7 @@ export default function AdminInvoiceManager({
 	role = "manager",
 	canManageTemplate = true,
 	canDelete = true,
+	canEditPayment = false,
 	canPush = true,
 	canRestore = true,
 	onDelete,
@@ -110,6 +112,9 @@ export default function AdminInvoiceManager({
 	onPushKiotViet,
 	onReprint,
 	onOpenTemplate,
+	onToast,
+	onAuthError,
+	onPaymentUpdated,
 	shopName = "",
 	branchName = "",
 }) {
@@ -122,6 +127,11 @@ export default function AdminInvoiceManager({
 	const [deleteTarget, setDeleteTarget] = useState(null);
 	const [deleteReason, setDeleteReason] = useState("");
 	const [deleteError, setDeleteError] = useState("");
+	const [paymentTarget, setPaymentTarget] = useState(null);
+	const [paymentDraft, setPaymentDraft] = useState("cash");
+	const [paymentReason, setPaymentReason] = useState("");
+	const [paymentError, setPaymentError] = useState("");
+	const [paymentBusy, setPaymentBusy] = useState(false);
 	const selectAllRef = useRef(null);
 
 	const bulkDeleting = deletingId === "bulk";
@@ -227,6 +237,19 @@ export default function AdminInvoiceManager({
 		return () => window.removeEventListener("keydown", onKeyDown);
 	}, [deleteTarget, deleteBusy]);
 
+	useEffect(() => {
+		if (!paymentTarget) return undefined;
+		const onKeyDown = event => {
+			if (event.key === "Escape" && !paymentBusy) {
+				setPaymentTarget(null);
+				setPaymentReason("");
+				setPaymentError("");
+			}
+		};
+		window.addEventListener("keydown", onKeyDown);
+		return () => window.removeEventListener("keydown", onKeyDown);
+	}, [paymentTarget, paymentBusy]);
+
 	const togglePayment = key => {
 		setPaymentFilter(previous =>
 			previous.includes(key)
@@ -279,6 +302,63 @@ export default function AdminInvoiceManager({
 		setDeleteError("");
 		setDeleteReason("");
 		setDeleteTarget({ bulk: true, invoices: selectedInvoices });
+	};
+
+	const normalizedPaymentMethod = invoice =>
+		invoice && invoice.paymentMethod === "cash" ? "cash" : "transfer";
+
+	const openPaymentEdit = invoice => {
+		if (!invoice || !canEditPayment) return;
+		setPaymentTarget(invoice);
+		setPaymentDraft(normalizedPaymentMethod(invoice));
+		setPaymentReason("");
+		setPaymentError("");
+	};
+
+	const closePaymentEdit = () => {
+		if (paymentBusy) return;
+		setPaymentTarget(null);
+		setPaymentReason("");
+		setPaymentError("");
+	};
+
+	const handleSavePayment = async () => {
+		if (!paymentTarget || paymentBusy) return;
+		const current = normalizedPaymentMethod(paymentTarget);
+		if (paymentDraft === current) {
+			setPaymentError("Phương thức thanh toán chưa thay đổi.");
+			return;
+		}
+		setPaymentBusy(true);
+		setPaymentError("");
+		try {
+			const result = await api.updateInvoicePaymentMethod(
+				paymentTarget.id,
+				{ paymentMethod: paymentDraft, reason: paymentReason.trim() },
+				month
+			);
+			if (result && result.invoice) {
+				onPaymentUpdated?.(result.invoice);
+			}
+			onToast?.({
+				type: "success",
+				title: "Đã cập nhật phương thức thanh toán",
+				message:
+					result?.message ||
+					`${paymentTarget.code}: ${paymentLabel(current)} → ${paymentLabel(paymentDraft)}`,
+			});
+			setPaymentTarget(null);
+			setPaymentReason("");
+			setPaymentError("");
+		} catch (error) {
+			if (error.status === 401 && onAuthError) {
+				onAuthError(error.message);
+			} else {
+				setPaymentError(error.message || "Không cập nhật được phương thức thanh toán.");
+			}
+		} finally {
+			setPaymentBusy(false);
+		}
 	};
 
 	const handleConfirmDelete = async () => {
@@ -664,6 +744,20 @@ export default function AdminInvoiceManager({
 													>
 														<IconPrint size={17} />
 													</button>
+													{canEditPayment ? (
+														<button
+															type="button"
+															className="icon-btn-sm"
+															title="Sửa phương thức thanh toán"
+															aria-label={`Sửa phương thức thanh toán hóa đơn ${invoice.code}`}
+															onClick={event => {
+																event.stopPropagation();
+																openPaymentEdit(invoice);
+															}}
+														>
+															<IconEdit size={16} />
+														</button>
+													) : null}
 													{sync.canPush && canPush && onPushKiotViet ? (
 														<button
 															type="button"
@@ -722,6 +816,9 @@ export default function AdminInvoiceManager({
 																canPush ? onPushKiotViet : undefined
 															}
 															onDelete={canDelete ? requestDelete : undefined}
+															onEditPayment={
+																canEditPayment ? openPaymentEdit : undefined
+															}
 															onReprint={onReprint}
 														/>
 													</td>
@@ -844,6 +941,121 @@ export default function AdminInvoiceManager({
 						</table>
 					</div>
 				</section>
+			) : null}
+
+			{paymentTarget ? (
+				<div
+					className="modal-overlay kv-soft-overlay"
+					role="dialog"
+					aria-modal="true"
+					aria-labelledby="kv-payment-title"
+					onClick={event => {
+						if (event.target === event.currentTarget) closePaymentEdit();
+					}}
+				>
+					<div className="kv-soft-modal kv-payment-modal">
+						<div className="kv-soft-head">
+							<div className="kv-soft-icon">
+								<IconEdit size={20} />
+							</div>
+							<div className="kv-soft-title">
+								<h2 id="kv-payment-title">Sửa phương thức thanh toán</h2>
+								<p>
+									Hóa đơn {paymentTarget.code} ·{" "}
+									{formatVnd(paymentTarget.customerTotal)}
+								</p>
+							</div>
+							<button
+								type="button"
+								className="modal-close kv-soft-close"
+								onClick={closePaymentEdit}
+								disabled={paymentBusy}
+								aria-label="Đóng hộp thoại sửa thanh toán"
+							>
+								<IconClose size={16} />
+							</button>
+						</div>
+
+						<div className="kv-soft-body">
+							<div className="kv-payment-summary">
+								<span>Hiện tại</span>
+								<strong>
+									{paymentLabel(normalizedPaymentMethod(paymentTarget))}
+								</strong>
+								<span>→</span>
+								<span>Mới</span>
+								<strong>{paymentLabel(paymentDraft)}</strong>
+							</div>
+
+							<label
+								className="kv-soft-reason"
+								htmlFor="kv-payment-method-edit"
+							>
+								Phương thức thanh toán mới
+								<select
+									id="kv-payment-method-edit"
+									className="text-input"
+									value={paymentDraft}
+									onChange={event => {
+										setPaymentDraft(event.target.value);
+										if (paymentError) setPaymentError("");
+									}}
+									disabled={paymentBusy}
+								>
+									<option value="cash">Tiền mặt</option>
+									<option value="transfer">Chuyển khoản</option>
+								</select>
+							</label>
+
+							<label className="kv-soft-reason" htmlFor="kv-payment-reason">
+								Lý do / ghi chú (lưu vết kiểm tra)
+								<textarea
+									id="kv-payment-reason"
+									value={paymentReason}
+									onChange={event => setPaymentReason(event.target.value)}
+									placeholder="VD: Khách chuyển khoản nhưng thu ngân chọn nhầm tiền mặt..."
+									rows={2}
+									maxLength={255}
+									disabled={paymentBusy}
+								/>
+							</label>
+
+							{paymentError ? (
+								<div className="login-error kv-soft-error" role="alert">
+									<IconWarning size={15} />
+									<span>{paymentError}</span>
+								</div>
+							) : null}
+						</div>
+
+						<div className="kv-soft-actions">
+							<button
+								type="button"
+								className="btn btn-ghost"
+								onClick={closePaymentEdit}
+								disabled={paymentBusy}
+							>
+								Hủy
+							</button>
+							<button
+								type="button"
+								className="btn btn-primary"
+								onClick={handleSavePayment}
+								disabled={
+									paymentBusy ||
+									paymentDraft === normalizedPaymentMethod(paymentTarget)
+								}
+							>
+								{paymentBusy ? (
+									<span className="spinner spinner-xs" />
+								) : (
+									<IconEdit size={16} />
+								)}
+								{paymentBusy ? "Đang lưu..." : "Lưu thay đổi"}
+							</button>
+						</div>
+					</div>
+				</div>
 			) : null}
 
 			{deleteTarget ? (
