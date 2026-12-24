@@ -1910,13 +1910,19 @@ export default function CashierPage({ onChangeServer }) {
 		setPrinterReady(Boolean(getPrinterConfig()));
 	}, []);
 
-	// Cài đặt máy in chỉ dành cho quản trị viên: nhân viên bấm biểu tượng máy in
-	// sẽ phải nhập mật khẩu quản trị; mật khẩu quản lý không mở được cài đặt.
+	// Cài đặt máy in chỉ dành cho quản trị viên: tài khoản admin đã đăng nhập
+	// mở thẳng cài đặt; quản lý/nhân viên phải nhập mật khẩu quản trị (mật khẩu
+	// quản lý không mở được cài đặt).
 	const openPrinterGate = useCallback(() => {
 		setPrinterGatePassword("");
 		setPrinterGateError("");
+		if (currentUser?.role === "admin") {
+			setPrinterGateOpen(false);
+			setPrinterOpen(true);
+			return;
+		}
 		setPrinterGateOpen(true);
-	}, []);
+	}, [currentUser?.role]);
 
 	const closePrinterGate = useCallback(() => {
 		if (printerGateBusy) return;
@@ -2978,7 +2984,7 @@ export default function CashierPage({ onChangeServer }) {
 						<IconPin size={14} /> {settings.branchName || settings.shopName}
 					</span>
 					<span className="footer-sep" />
-					<span className="footer-version">Phiên bản v2.1.5</span>
+					<span className="footer-version">Phiên bản v2.1.6</span>
 
 					{/* <span className="footer-sep" /> */}
 					{/* <button

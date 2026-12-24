@@ -14,7 +14,7 @@ Hệ thống thu ngân và quản trị giám sát từ xa cho quán cà phê / 
 - **Tài khoản MySQL, quản lý người dùng & nhân viên ca (bản 2.1):** mật khẩu/tài khoản lưu trong bảng `app_users` (băm `scrypt`), không còn lưu trong `config.json`; admin tạo/sửa/khóa/xóa tài khoản tại **Quản trị → Người dùng** (`/admin/users`) cho **Quản trị viên**, **Quản lý** và **Nhân viên ca**. Quầy thu ngân bắt buộc **đăng nhập ca** bằng tên đăng nhập + mật khẩu; tên nhân viên (tên hiển thị) xuất hiện trên header quầy, menu tài khoản, hóa đơn/phiếu in, báo cáo cuối ngày (`Người lập`) và nhật ký thao tác.
 - **Menu góc phải & tìm bàn:** nút Menu (☰) góc phải quầy thu ngân gồm Báo cáo cuối ngày · Thiết lập chung · Thiết lập máy in · Quản trị · Đăng xuất (nhân viên ca chỉ còn Báo cáo cuối ngày · Đăng xuất); hiển thị **Nhân viên: &lt;tên&gt;**, **Tài khoản: @username · vai trò**; giữ badge ONLINE/OFFLINE + trạng thái máy in. Ô tìm bàn/thẻ (F3) nằm ngay trong bảng chọn bàn, có bộ đếm kết quả và nút xóa nhanh.
 - **Mẫu in K80:** chữ bill lớn, dễ đọc; **Chỉnh sửa mẫu in** gồm bật/tắt khối nội dung hoặc soạn **mẫu HTML tùy chỉnh** (định dạng rich-text, chèn trường động, xem trước 3 liên); báo cáo cuối ngày in theo mẫu đối soát Tổng kết thu chi / Phương thức thanh toán / Tổng kết bán hàng / Giảm giá / Hủy đơn.
-- **Cài đặt máy in:** chỉ quản trị viên (cần mật khẩu admin); đổi tên máy in, lưu cấu hình dùng ngay không cần cấu hình lại.
+- **Cài đặt máy in:** chỉ quản trị viên (tài khoản admin đang đăng nhập mở thẳng; quản lý phải nhập mật khẩu admin); đổi tên máy in, lưu cấu hình dùng ngay không cần cấu hình lại.
 
 ---
 
@@ -350,7 +350,7 @@ Mỗi liên nằm trên một trang riêng (`page-break-before: always`), khổ 
 ### 4.12. Phân quyền & lưu cấu hình máy in
 
 - **Chỉ tài khoản admin** được mở **Cài đặt máy in**:
-  - Trên **quầy thu ngân** (APK): bấm biểu tượng máy in trên thanh tiêu đề sẽ mở hộp thoại yêu cầu **mật khẩu tài khoản quản trị** (tài khoản trong MySQL). Nhập sai báo lỗi; nhập mật khẩu Quản lý/Nhân viên ca bị từ chối (_“Chỉ quản trị viên mới có quyền vào cài đặt máy in.”_); nhập đúng mật khẩu admin mới mở Cài đặt máy in. Mỗi lần đóng cài đặt, lần mở sau phải xác thực lại; mật khẩu admin không được lưu vào phiên của quầy.
+  - Trên **quầy thu ngân** (APK): mở **Menu → Thiết lập máy in**. Nếu đang đăng nhập bằng **tài khoản admin** thì mở thẳng Cài đặt máy in, không bắt nhập lại mật khẩu (kể cả sau khi phiên được ghi nhớ/tải lại trang). Với tài khoản **Quản lý**, hệ thống mở hộp thoại yêu cầu **mật khẩu tài khoản quản trị** (tài khoản trong MySQL): nhập sai báo lỗi; nhập mật khẩu Quản lý/Nhân viên ca bị từ chối (_“Chỉ quản trị viên mới có quyền vào cài đặt máy in.”_); nhập đúng mật khẩu admin mới mở Cài đặt máy in; mật khẩu admin không được lưu vào phiên của quầy. Nhân viên ca không thấy mục Thiết lập máy in.
   - Trên **trang quản trị**: nút **Máy in** chỉ hiển thị với admin (kể cả trên APK); tài khoản Quản lý không thấy nút, không mở được hộp thoại Cài đặt máy in và vẫn bị chuyển hướng khỏi trang Tổng quan/cấu hình.
 - **Đổi tên máy in:** trong **Cài đặt máy in** có ô **Tên máy in** (ví dụ “Máy in quầy”, “Máy in thu ngân”); tên này lưu cùng cấu hình (`label` trong `bm_printer_config`), hiển thị ở dòng _Máy in đang chọn_ / _Đã lưu_ và trong thông báo lưu.
 - **Lưu máy in không cần cấu hình lại:** cấu hình gồm kiểu kết nối (Bluetooth/BLE/USB/TCP + địa chỉ/ID), tên gợi nhớ, `cutPaper` được lưu bền trong `localStorage` khóa `bm_printer_config`. Sau khi bấm **Lưu cấu hình**, các lần in sau (kể cả sau khi tải lại trang / mở lại app) dùng ngay cấu hình đã lưu; mở lại Cài đặt máy in vẫn thấy đúng kết nối, tên máy và tùy chọn cắt giấy đã lưu. Nút **Xóa cấu hình** xóa hoàn toàn cấu hình đã lưu; nút **Đổi máy chủ POS** vẫn dùng được trong Cài đặt máy in (sau khi xác thực admin).
@@ -366,7 +366,7 @@ Mỗi liên nằm trên một trang riêng (`page-break-before: always`), khổ 
 - Bấm **Menu** mở bảng nổi góc phải (giống bố cục KiotViet) gồm phần tài khoản (`Nhân viên: <tên hiển thị>`, `Tài khoản: @username · vai trò` — Quản trị viên/Quản lý/Nhân viên ca theo phiên đăng nhập ca, `Gian hàng`, `Chi nhánh · Online`) và các chức năng:
   - **Báo cáo cuối ngày** → `/admin/end-of-day` (mọi vai trò, kể cả nhân viên ca)
   - **Thiết lập chung** → `/admin/settings` (trang cấu hình tập trung: ẩn KPI/hóa đơn, chỉ hiện Cấu hình giá từ xa + Vận hành bàn/thẻ, khuyến mãi, ngân hàng, món hiển thị, DB; chỉ admin, Quản lý bị chuyển hướng)
-  - **Thiết lập máy in** → mở hộp thoại yêu cầu mật khẩu quản trị (chỉ tài khoản admin) rồi mở Cài đặt máy in
+  - **Thiết lập máy in** → admin đang đăng nhập mở thẳng Cài đặt máy in; tài khoản Quản lý mở hộp thoại yêu cầu mật khẩu quản trị rồi mới vào Cài đặt máy in
   - **Quản trị** → `/admin` (chỉ admin/quản lý)
   - **Đăng xuất** → xác nhận, xóa token đăng nhập ca trên thiết bị (`sessionStorage`) và quay về màn hình đăng nhập ca
   - **Nhân viên ca** chỉ thấy **Báo cáo cuối ngày** và **Đăng xuất** (ẩn Thiết lập chung / Thiết lập máy in / Quản trị).
@@ -624,10 +624,10 @@ Khu **Vận hành** bổ sung 4 tab:
 
 | Tệp                                      | Mục đích                                                                                                                                                                                                                                       |
 | ---------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `release/BaoMinh-POS-v2.1.5-release.apk` | Bản chính thức (không debuggable, ký APK Signature Scheme v2 bằng **keystore mới**) — dùng để cài cho máy POS, **nhúng sẵn máy chủ `https://pos.challenge.io.vn`**. SHA-256 `BE8D1FBA96F99571BA5C80110753B2593DB9A5EECD3F981F1FE8BBB7BBCDE7F9` |
+| `release/BaoMinh-POS-v2.1.6-release.apk` | Bản chính thức (không debuggable, ký APK Signature Scheme v2 bằng keystore mới) — dùng để cài cho máy POS, **nhúng sẵn máy chủ `https://pos.challenge.io.vn`**. SHA-256 `042A3319F28DBFA12B17EE0405C5548288E0244F88BA658CC42E46B65EDBE1F8` |
 
-- Tên ứng dụng: **Bảo Minh POS** · `applicationId`: `vn.baominhlegacy.pos` · phiên bản 2.1.5 (`versionCode 17`)
-- APK v2.1.5 gồm **ghi nhớ đăng nhập** (mặc định bật, token 30 ngày trong `localStorage`) và được ký bằng **keystore mới**; bản v2.1.4 (và keystore cũ) đã được thay thế. **Vì đổi chữ ký, phải gỡ ứng dụng v2.1.4 (hoặc bản cũ) khỏi máy POS trước khi cài v2.1.5** — cài đè sẽ báo lỗi chữ ký không khớp (`adb uninstall vn.baominhlegacy.pos` rồi cài lại).
+- Tên ứng dụng: **Bảo Minh POS** · `applicationId`: `vn.baominhlegacy.pos` · phiên bản 2.1.6 (`versionCode 18`)
+- APK v2.1.6 gồm **ghi nhớ đăng nhập**, sửa lỗi **admin đang đăng nhập mở Cài đặt máy in không bị hỏi lại mật khẩu**, ký cùng keystore mới với v2.1.5 (cài đè trực tiếp lên v2.1.5 được); bản v2.1.4 và keystore cũ đã được thay thế. **Nếu máy còn bản v2.1.4 hoặc cũ hơn (chữ ký cũ), phải gỡ ứng dụng cũ trước khi cài** — cài đè sẽ báo lỗi chữ ký không khớp (`adb uninstall vn.baominhlegacy.pos` rồi cài lại).
 - `minSdkVersion 24` (Android 7.0+) · `targetSdkVersion 36` (Android 16)
 - Giao diện web được đóng gói sẵn trong APK (mở app là chạy, không cần tải web); **dữ liệu** (danh mục, bàn, hóa đơn, cấu hình…) lấy từ backend HTTPS online.
 - Khóa màn hình ngang (`sensorLandscape`), né vùng tai thỏ / thanh điều hướng bằng `env(safe-area-inset-*)`, bàn phím không đè form (`adjustResize`).
@@ -669,12 +669,18 @@ Khu **Vận hành** bổ sung 4 tab:
 - Build release bằng `build-apk.ps1 -ServerUrl https://pos.challenge.io.vn -Release`; APK nhúng sẵn máy chủ HTTPS `https://pos.challenge.io.vn`, giao diện web mới (Tailwind admin redesign + sửa Impeccable) và footer `Phiên bản v2.1.4`.
 - `versionCode 16`, `versionName "2.1.4"`, ký v2 bằng release keystore; đã kiểm tra URL `pos.challenge.io.vn` có trong asset JS và trang `/api/health` của domain trả `200`. SHA-256 `8C9023113D0CFABCB609CAFBC56B32DABBC4C895048EB7BEE3C69107E7045B7A`. (Đã thay thế bởi v2.1.5 — keystore cũ bị lộ không còn dùng.)
 
-**Build APK 2.1.5 (mới nhất — cài máy POS, cần gỡ bản cũ trước khi cài do đổi chữ ký):**
+**Build APK 2.1.5 (đã thay thế bởi v2.1.6 — cài máy POS, cần gỡ bản cũ trước khi cài do đổi chữ ký):**
 
 - Build release bằng `build-apk.ps1 -ServerUrl https://pos.challenge.io.vn -Release`; APK nhúng sẵn máy chủ HTTPS `https://pos.challenge.io.vn`, giao diện Tailwind mới, **ghi nhớ đăng nhập** và footer `Phiên bản v2.1.5`.
 - **Keystore mới:** `frontend/android/bao-minh-pos-release.jks` (RSA 2048, alias `baominh`, mật khẩu ngẫu nhiên 36 ký tự) + `frontend/android/keystore.properties` — **không còn được Git theo dõi và đã nằm trong `.gitignore`**; keystore/mật khẩu cũ đã bị xoá khỏi lịch sử Git (viết lại toàn bộ commit) và không được dùng nữa. Bản sao keystore mới được cất ngoài repo tại `D:\Dev\bmpos-keystore-backup\` (không chia sẻ, không commit).
 - `versionCode 17`, `versionName "2.1.5"`, chữ ký v2 hợp lệ với chứng thư mới (`SHA-256: 6a3bff08e066bb26bf9c36435900302151373ce67406078b88fa4022664d8dce`, khác hoàn toàn v2.1.4); đã kiểm tra asset chứa `pos.challenge.io.vn`, `2.1.5`, `bm_login_remember` và `admin-shell`. SHA-256 APK `BE8D1FBA96F99571BA5C80110753B2593DB9A5EECD3F981F1FE8BBB7BBCDE7F9`.
 - APK v2.1.5 ghi đè v2.1.4 trong `release/` (đã xoá APK v2.1.4 cũ). Trên máy POS: gỡ ứng dụng cũ rồi cài v2.1.5 (`adb uninstall vn.baominhlegacy.pos` là cách nhanh nếu dùng adb).
+
+**Build APK 2.1.6 (mới nhất — sửa admin mở Cài đặt máy in không hỏi lại mật khẩu):**
+
+- **Sửa lỗi:** tài khoản **admin** đang đăng nhập ca (kể cả phiên ghi nhớ/tải lại trang) chọn **Menu → Thiết lập máy in** sẽ mở thẳng Cài đặt máy in, không bắt nhập lại mật khẩu; tài khoản **Quản lý** vẫn phải nhập mật khẩu quản trị (mật khẩu Quản lý bị từ chối), nhân viên ca không thấy mục Thiết lập máy in. Footer quầy `Phiên bản v2.1.6`.
+- **Kiểm thử:** `scenario-printer-admin-bypass.mjs` **6/6 pass** (backend tạm + MySQL test + Chrome headless): admin đăng nhập ca mở Cài đặt máy in trực tiếp (`gate:false, modal:true`); tải lại trang với phiên admin ghi nhớ vẫn mở trực tiếp; quản lý mở bị cổng mật khẩu chặn, nhập đúng mật khẩu admin mới mở được.
+- **APK:** `versionCode 18`, `versionName "2.1.6"`, build release `-ServerUrl https://pos.challenge.io.vn`, cùng keystore mới với v2.1.5 (chứng thư `SHA-256: 6a3bff08...4d8dce`, chữ ký v2 hợp lệ, cài đè lên v2.1.5 được); asset chứa `pos.challenge.io.vn`, `2.1.6`, `bm_login_remember`, `admin-shell`. SHA-256 APK `042A3319F28DBFA12B17EE0405C5548288E0244F88BA658CC42E46B65EDBE1F8`. Đã xoá APK v2.1.5 cũ khỏi `release/`.
 
 **Thiết kế lại giao diện Admin (Tailwind CSS — web, chưa build lại APK):**
 
@@ -805,7 +811,7 @@ Script lần lượt chạy: `npm run build` (Vite) → `npx cap sync android` �
 
 ### 10.4. Cấu hình máy in K80 trên app
 
-1. Bấm nút **máy in** ở thanh tiêu đề quầy thu ngân (chỉ hiện trong APK; chấm xanh = đã lưu cấu hình in). Hộp thoại **Cài đặt máy in** chỉ dành cho **quản trị viên**: nhập mật khẩu admin để mở (mật khẩu Quản lý/nhân viên bị từ chối; mỗi lần mở lại đều phải xác thực). Trên trang Quản trị (APK), nút **Máy in** cũng chỉ hiện với admin.
+1. Vào **Menu → Thiết lập máy in** ở quầy thu ngân (chấm xanh trên badge máy in = đã lưu cấu hình in). Hộp thoại **Cài đặt máy in** chỉ dành cho **quản trị viên**: tài khoản admin đang đăng nhập mở thẳng không cần nhập lại mật khẩu; tài khoản Quản lý phải nhập mật khẩu admin để mở (mật khẩu Quản lý/nhân viên bị từ chối). Trên trang Quản trị (APK), nút **Máy in** cũng chỉ hiện với admin.
 2. Chọn cách kết nối:
    - **Bluetooth**: ghép đôi K80 trước trong _Cài đặt Android → Bluetooth_ (PIN thường `0000` hoặc `1234`), cấp quyền _Thiết bị lân cận / Bluetooth_ khi app hỏi, bấm **Tìm máy in đã ghép đôi** rồi chọn máy in (máy chỉ có BLE sẽ bị làm mờ, dùng tab BLE).
    - **Bluetooth BLE**: cho máy in chỉ phát BLE (không ghép đôi trong Cài đặt) — bấm **Quét Bluetooth BLE (6 giây)** rồi chọn thiết bị.
