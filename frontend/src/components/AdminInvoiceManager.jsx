@@ -78,7 +78,8 @@ function paidOf(invoice) {
 
 function sourceBadge(invoice) {
 	if (invoice.source === "kiotviet") {
-		return invoice.kiotvietCode && invoice.kiotvietCode !== invoice.code
+		return invoice.kiotvietCode &&
+			!String(invoice.code || "").includes(invoice.kiotvietCode)
 			? invoice.kiotvietCode
 			: "KiotViet FNB";
 	}
@@ -335,7 +336,7 @@ export default function AdminInvoiceManager({
 			const result = await api.updateInvoicePaymentMethod(
 				paymentTarget.id,
 				{ paymentMethod: paymentDraft, reason: paymentReason.trim() },
-				month
+				month,
 			);
 			if (result && result.invoice) {
 				onPaymentUpdated?.(result.invoice);
@@ -354,7 +355,9 @@ export default function AdminInvoiceManager({
 			if (error.status === 401 && onAuthError) {
 				onAuthError(error.message);
 			} else {
-				setPaymentError(error.message || "Không cập nhật được phương thức thanh toán.");
+				setPaymentError(
+					error.message || "Không cập nhật được phương thức thanh toán.",
+				);
 			}
 		} finally {
 			setPaymentBusy(false);
@@ -488,8 +491,8 @@ export default function AdminInvoiceManager({
 							type="button"
 							className="btn btn-ghost kv-inv-tool is-icon"
 							onClick={onOpenTemplate}
-							title="Chỉnh sửa mẫu in 3 liên"
-							aria-label="Chỉnh sửa mẫu in 3 liên"
+							title="Chỉnh sửa mẫu in"
+							aria-label="Chỉnh sửa mẫu in"
 						>
 							<IconSettings size={17} />
 						</button>

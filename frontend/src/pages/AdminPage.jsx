@@ -1,5 +1,5 @@
 import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
-import { Link, Navigate } from "react-router-dom";
+import { Link, Navigate, useNavigate } from "react-router-dom";
 import {
 	api,
 	clearAdminToken,
@@ -366,6 +366,7 @@ function LoginScreen({ onLogin, checking }) {
 }
 
 export default function AdminPage({ view = "overview" }) {
+	const navigate = useNavigate();
 	const [authed, setAuthed] = useState(() => Boolean(getAdminToken()));
 	const [checkingAuth, setCheckingAuth] = useState(() =>
 		Boolean(getAdminToken()),
@@ -406,7 +407,6 @@ export default function AdminPage({ view = "overview" }) {
 	const [deletingId, setDeletingId] = useState("");
 	const [restoringId, setRestoringId] = useState("");
 	const [pushingId, setPushingId] = useState("");
-	const [templateOpen, setTemplateOpen] = useState(false);
 
 	const closeToast = useCallback(() => setToast(null), []);
 
@@ -448,7 +448,9 @@ export default function AdminPage({ view = "overview" }) {
 	const canInventoryView = can("inventory.view");
 	const canInventoryEdit = can("inventory.edit");
 	const canCustomerDisplay = can("customer_display.manage");
-	const canSettings = can("settings.manage");
+	const canSettingsAdmin = can("settings.manage");
+	const canSettingsOperations = can("settings.operations");
+	const canSettings = canSettingsAdmin || canSettingsOperations;
 	const canTemplates = can("templates.manage");
 	const canPrinter = can("printer.manage");
 	const canUsers = can("users.manage");
@@ -483,7 +485,16 @@ export default function AdminPage({ view = "overview" }) {
 							? "/admin/permissions"
 							: canSettings
 								? "/admin/settings"
-								: "/admin/end-of-day";
+								: canTemplates
+									? "/admin/templates"
+									: "/admin/end-of-day";
+	const templateBackPath = canInvoicesView
+		? "/admin/invoices"
+		: canOverview
+			? "/admin"
+			: canSettings
+				? "/admin/settings"
+				: "/admin/end-of-day";
 
 	const expireSession = useCallback(message => {
 		clearAdminToken();
@@ -542,9 +553,9 @@ export default function AdminPage({ view = "overview" }) {
 		};
 	}, []);
 
-	// Danh mục KiotViet để cấu hình % cộng thêm theo từng danh mục.
+	// Danh mục KiotViet để cấu hình % cộng thêm theo từng danh mục (chỉ quyền đầy đủ).
 	useEffect(() => {
-		if (!authed || !canSettings) return undefined;
+		if (!authed || !canSettingsAdmin) return undefined;
 		let cancelled = false;
 		setCatalogCategoriesLoading(true);
 		api
@@ -562,7 +573,7 @@ export default function AdminPage({ view = "overview" }) {
 		return () => {
 			cancelled = true;
 		};
-	}, [authed, canSettings]);
+	}, [authed, canSettingsAdmin]);
 
 	const flatCategories = useMemo(
 		() => flattenCategoryTree(catalogCategories),
@@ -590,7 +601,7 @@ export default function AdminPage({ view = "overview" }) {
 	}, [authed, checkingAuth, view]);
 
 	useEffect(() => {
-		if (!authed || !canSettings) return undefined;
+		if (!authed || !canSettingsAdmin) return undefined;
 		let cancelled = false;
 		setBranchesLoading(true);
 		setBranchesError("");
@@ -613,7 +624,7 @@ export default function AdminPage({ view = "overview" }) {
 		return () => {
 			cancelled = true;
 		};
-	}, [authed, canSettings]);
+	}, [authed, canSettingsAdmin]);
 
 	const reloadBranches = useCallback(async () => {
 		setBranchesLoading(true);
@@ -893,6 +904,52 @@ export default function AdminPage({ view = "overview" }) {
 
 	const updateField = (field, value) => {
 		setForm(previous => ({ ...previous, [field]: value }));
+	};
+
+	const shopDirty = useMemo(() => {
+		if (!settings) return false;
+		return ["shopName", "shopAddress", "shopPhone"].some(
+			field =>
+				String(settings[field] || "").trim() !==
+				String(form[field] || "").trim(),
+		);
+	}, [settings, form]);
+
+	const handleSaveShopInfo = async event => {
+		event?.preventDefault?.();
+		if (saving) return;
+		setSaving(true);
+		try {
+			const result = await api.saveSettings({
+				shopName: String(form.shopName || "").trim(),
+				shopAddress: String(form.shopAddress || "").trim(),
+				shopPhone: String(form.shopPhone || "").trim(),
+			});
+			const nextSettings = result.settings || {};
+			setSettings(previous => ({ ...(previous || {}), ...nextSettings }));
+			setForm(previous => ({
+				...previous,
+				shopName: nextSettings.shopName ?? String(previous.shopName || "").trim(),
+				shopAddress:
+					nextSettings.shopAddress ?? String(previous.shopAddress || "").trim(),
+				shopPhone: nextSettings.shopPhone ?? String(previous.shopPhone || "").trim(),
+			}));
+			setToast({
+				type: "success",
+				title: "Đã lưu thông tin quán",
+				message: "Tên quán, địa chỉ in bill và hotline đã được cập nhật.",
+			});
+		} catch (error) {
+			if (error.status === 401) expireSession(error.message);
+			else
+				setToast({
+					type: "error",
+					title: "Lưu thất bại",
+					message: error.message,
+				});
+		} finally {
+			setSaving(false);
+		}
 	};
 
 	const updateCategoryMarkup = (categoryId, value) => {
@@ -1406,7 +1463,9 @@ export default function AdminPage({ view = "overview" }) {
 									? canPermissions
 									: view === "settings"
 										? canSettings
-										: false;
+										: view === "templates"
+											? canTemplates
+											: false;
 	if (!viewAllowed) {
 		return <Navigate to={fallbackAdminPath} replace />;
 	}
@@ -1552,15 +1611,14 @@ export default function AdminPage({ view = "overview" }) {
 							</button>
 						) : null}
 						{canTemplates ? (
-							<button
-								type="button"
-								className="btn btn-ghost btn-sm"
-								onClick={() => setTemplateOpen(true)}
+							<Link
+								to="/admin/templates"
+								className={`btn btn-ghost btn-sm ${view === "templates" ? "is-active" : ""}`}
 								title="Chỉnh sửa mẫu in 3 liên K80"
 							>
 								<IconReceipt size={17} />
 								Mẫu in
-							</button>
+							</Link>
 						) : null}
 						<button
 							type="button"
@@ -1587,10 +1645,23 @@ export default function AdminPage({ view = "overview" }) {
 											? "admin-container admin-permissions-container"
 											: view === "settings"
 												? "admin-container admin-settings-container"
-												: "admin-container"
+												: view === "templates"
+													? "admin-container admin-templates-container"
+													: "admin-container"
 					}
 				>
-					{view === "users" && canUsers ? (
+					{view === "templates" && canTemplates ? (
+						<ReceiptTemplateEditor
+							open
+							page
+							template={settings.receipt}
+							shop={settings}
+							onClose={() => navigate(templateBackPath)}
+							onSaved={nextSettings => setSettings(nextSettings)}
+							onToast={setToast}
+							onAuthError={expireSession}
+						/>
+					) : view === "users" && canUsers ? (
 						<AdminUsers
 							currentUser={currentUser}
 							onToast={setToast}
@@ -1639,7 +1710,7 @@ export default function AdminPage({ view = "overview" }) {
 								canInvoicesPush ? handlePushKiotViet : undefined
 							}
 							onReprint={reprint}
-							onOpenTemplate={() => setTemplateOpen(true)}
+							onOpenTemplate={() => navigate("/admin/templates")}
 							shopName={settings.shopName || ""}
 							branchName={
 								selectedBranch?.branchName || kvStatus.branchName || ""
@@ -1674,8 +1745,9 @@ export default function AdminPage({ view = "overview" }) {
 									</h1>
 									{view === "settings" ? (
 										<p>
-											Cấu hình giá, thông tin quán, bàn/thẻ, khuyến mãi, ngân
-											hàng VietQR, món hiển thị và mẫu in.
+											{canSettingsAdmin
+												? "Cấu hình giá, thông tin quán, bàn/thẻ, khuyến mãi, ngân hàng VietQR, món hiển thị và mẫu in."
+												: "Thông tin quán, bàn/thẻ, khuyến mãi, ngân hàng VietQR và món hiển thị."}
 										</p>
 									) : (
 										<p>
@@ -1801,6 +1873,8 @@ export default function AdminPage({ view = "overview" }) {
 							<div className={`admin-grid ${canSettings ? "" : "is-single"}`}>
 								{canSettings ? (
 									<div className="admin-side">
+									{canSettingsAdmin ? (
+										<>
 									<section className="panel settings-panel">
 										<div className="panel-head">
 											<div>
@@ -2311,6 +2385,71 @@ export default function AdminPage({ view = "overview" }) {
 											</div>
 										</dl>
 									</section>
+										</>
+									) : (
+										<section className="panel settings-panel shop-info-panel">
+											<div className="panel-head">
+												<div>
+													<h2>
+														<IconStore size={18} /> Thông tin quán
+													</h2>
+													<p>Hiển thị trên hóa đơn, phiếu in và đầu trang quản trị.</p>
+												</div>
+											</div>
+											<form onSubmit={handleSaveShopInfo} className="settings-form">
+												<div className="field">
+													<label htmlFor="shop-info-name">Tên quán</label>
+													<input
+														id="shop-info-name"
+														className="text-input"
+														value={form.shopName}
+														onChange={event =>
+															updateField("shopName", event.target.value)
+														}
+													/>
+												</div>
+												<div className="field">
+													<label htmlFor="shop-info-address">Địa chỉ in bill</label>
+													<input
+														id="shop-info-address"
+														className="text-input"
+														value={form.shopAddress}
+														onChange={event =>
+															updateField("shopAddress", event.target.value)
+														}
+													/>
+												</div>
+												<div className="field">
+													<label htmlFor="shop-info-phone">Hotline</label>
+													<input
+														id="shop-info-phone"
+														className="text-input"
+														value={form.shopPhone}
+														onChange={event =>
+															updateField("shopPhone", event.target.value)
+														}
+													/>
+												</div>
+												<div className="settings-actions">
+													<button
+														type="submit"
+														className="btn btn-primary btn-block"
+														disabled={saving || !shopDirty}
+													>
+														<IconCheck size={18} />
+														{saving
+															? "Đang lưu..."
+															: shopDirty
+																? "Lưu thông tin quán"
+																: "Đã lưu"}
+													</button>
+													<p className="settings-hint">
+														Thay đổi được áp dụng ngay cho hóa đơn và phiếu in mới.
+													</p>
+												</div>
+											</form>
+										</section>
+									)}
 								</div>
 								) : null}
 
@@ -2405,7 +2544,9 @@ export default function AdminPage({ view = "overview" }) {
 																	<div className="invoice-code">
 																		<strong>{invoice.code}</strong>
 																		{invoice.kiotvietCode &&
-																		invoice.kiotvietCode !== invoice.code ? (
+																		!String(invoice.code || "").includes(
+																			invoice.kiotvietCode,
+																		) ? (
 																			<span>KV: {invoice.kiotvietCode}</span>
 																		) : null}
 																	</div>
@@ -2549,6 +2690,7 @@ export default function AdminPage({ view = "overview" }) {
 							{canSettings ? (
 								<AdminOperations
 									database={settings.database}
+									showDatabase={canSettingsAdmin}
 									onToast={setToast}
 									onAuthError={expireSession}
 								/>
@@ -2559,18 +2701,6 @@ export default function AdminPage({ view = "overview" }) {
 
 				<Toast toast={toast} onClose={closeToast} />
 			</div>
-
-			{canTemplates ? (
-				<ReceiptTemplateEditor
-					open={templateOpen}
-					template={settings.receipt}
-					shop={settings}
-					onClose={() => setTemplateOpen(false)}
-					onSaved={nextSettings => setSettings(nextSettings)}
-					onToast={setToast}
-					onAuthError={expireSession}
-				/>
-			) : null}
 
 			{canPrinter ? (
 				<PrinterSettings

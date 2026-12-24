@@ -40,7 +40,14 @@ export default function App() {
         path="/admin/end-of-day"
         element={<AdminPage view="end-of-day" />}
       />
-      <Route path="/admin/settings" element={<AdminPage view="settings" />} />
+      <Route
+        path="/admin/settings"
+        element={<AdminPage view="settings" />}
+      />
+      <Route
+        path="/admin/templates"
+        element={<AdminPage view="templates" />}
+      />
       <Route path="/admin/users" element={<AdminPage view="users" />} />
       <Route
         path="/admin/permissions"

@@ -247,6 +247,7 @@ async function initDatabase() {
 		await ensureUserColumns();
 		await seedDefaults();
 		await seedInvoiceCounter();
+		await ensureCombinedInvoiceCodes();
 		available = true;
 		lastError = "";
 		return { available: true, database: databaseName };
@@ -910,7 +911,84 @@ async function releaseInventory(items, actor = "system") {
 
 /* ------------------------------ Invoices ----------------------------- */
 
+/**
+ * Mã hóa đơn hiển thị: mã KiotViet + mã tự sinh theo số thứ tự (BM0001…)
+ * Ví dụ: kiotvietCode "1150-17" + localCode "BM0001" => "1150-17-BM0001".
+ * Chưa đồng bộ KiotViet thì mã vẫn là mã nội bộ BM0001.
+ */
+function combineInvoiceCodes(localCode, kiotvietCode) {
+	const local = String(localCode || "").trim();
+	const kiot = String(kiotvietCode || "").trim();
+	if (!kiot) return local;
+	if (!local) return kiot;
+	return `${kiot}-${local}`;
+}
+
+function normalizeInvoiceCodes(invoice) {
+	if (!invoice || typeof invoice !== "object") return invoice;
+	const kiot = String(invoice.kiotvietCode || "").trim();
+	const rawCode = String(invoice.code || "").trim();
+	let local = String(invoice.localCode || "").trim();
+	if (!local) {
+		if (kiot && rawCode === kiot) {
+			local = "";
+		} else if (kiot && rawCode.startsWith(`${kiot}-`)) {
+			local = rawCode.slice(kiot.length + 1).trim();
+		} else {
+			local = rawCode;
+		}
+	}
+	const code = combineInvoiceCodes(local, kiot) || rawCode;
+	if (String(invoice.localCode || "") === local && invoice.code === code) {
+		return invoice;
+	}
+	return { ...invoice, localCode: local, code };
+}
+
+/** Nâng cấp DB cũ: ghép mã hóa đơn đã đồng bộ KiotViet thành KiotViet-BMxxxx. */
+async function ensureCombinedInvoiceCodes() {
+	if (!pool) return 0;
+	try {
+		const [rows] = await pool.query(
+			"SELECT id, code, kiotviet_code, payload FROM invoices WHERE kiotviet_code <> '' AND code NOT LIKE CONCAT(kiotviet_code, '-%')",
+		);
+		let updated = 0;
+		for (const row of rows) {
+			let payload = row.payload;
+			if (typeof payload === "string") {
+				try {
+					payload = JSON.parse(payload);
+				} catch (_error) {
+					payload = null;
+				}
+			}
+			if (!payload || typeof payload !== "object") continue;
+			const normalized = normalizeInvoiceCodes({
+				...payload,
+				code: payload.code || row.code || "",
+				kiotvietCode: payload.kiotvietCode || row.kiotviet_code || "",
+			});
+			if (!normalized.code) continue;
+			await pool.query(
+				"UPDATE invoices SET code = ?, payload = ? WHERE id = ?",
+				[normalized.code, JSON.stringify(normalized), row.id],
+			);
+			updated += 1;
+		}
+		if (updated > 0) {
+			console.log(
+				`[db] Đã ghép mã KiotViet + mã BM cho ${updated} hóa đơn cũ.`,
+			);
+		}
+		return updated;
+	} catch (error) {
+		console.warn("[db] ghép mã hóa đơn KiotViet:", error.message);
+		return 0;
+	}
+}
+
 function invoiceToRow(invoice) {
+	invoice = normalizeInvoiceCodes(invoice);
 	const createdAt = new Date(invoice.createdAt || Date.now());
 	const safeDate = Number.isNaN(createdAt.getTime()) ? new Date() : createdAt;
 	return [
@@ -943,6 +1021,7 @@ function invoiceToRow(invoice) {
 
 async function saveInvoiceRecord(invoice) {
 	if (!isAvailable()) return false;
+	invoice = normalizeInvoiceCodes(invoice);
 	await pool.query(
 		`INSERT INTO invoices
 		 (id, code, kiotviet_code, month_key, created_at, table_id, table_name, payment_method,
@@ -988,7 +1067,7 @@ function rowToInvoice(row) {
 	if (!invoice.deleteReason && row.delete_reason) {
 		invoice.deleteReason = row.delete_reason;
 	}
-	return invoice;
+	return normalizeInvoiceCodes(invoice);
 }
 
 async function listInvoicesByMonth(monthKey) {
@@ -1178,6 +1257,9 @@ module.exports = {
 	consumeInventory,
 	releaseInventory,
 	saveInvoiceRecord,
+	combineInvoiceCodes,
+	normalizeInvoiceCodes,
+	ensureCombinedInvoiceCodes,
 	softDeleteInvoiceRecord,
 	restoreInvoiceRecord,
 	updateInvoicePaymentRecord,

@@ -23,7 +23,11 @@ export function kiotvietSyncInfo(invoice) {
 		return {
 			key: 'synced',
 			tone: 'synced',
-			label: invoice.kiotvietCode ? `Đã đồng bộ · ${invoice.kiotvietCode}` : 'Đã đồng bộ KiotViet',
+			label:
+				invoice.kiotvietCode &&
+				!String(invoice.code || '').includes(invoice.kiotvietCode)
+					? `Đã đồng bộ · ${invoice.kiotvietCode}`
+					: 'Đã đồng bộ KiotViet',
 			shortLabel: 'KiotViet',
 			detail: invoice.kiotvietSyncedAt
 				? `Đã đẩy lên KiotViet FNB lúc ${formatDateTime(invoice.kiotvietSyncedAt)}.`

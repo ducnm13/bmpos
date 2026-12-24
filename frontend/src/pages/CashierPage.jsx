@@ -2320,7 +2320,8 @@ export default function CashierPage({ onChangeServer }) {
 									<IconReceipt size={19} />
 									<span>Báo cáo cuối ngày</span>
 								</button>
-								{currentUser.permissions?.["settings.manage"] ? (
+								{currentUser.permissions?.["settings.manage"] ||
+								currentUser.permissions?.["settings.operations"] ? (
 									<button
 										type="button"
 										role="menuitem"
@@ -2992,7 +2993,7 @@ export default function CashierPage({ onChangeServer }) {
 						<IconPin size={14} /> {settings.branchName || settings.shopName}
 					</span>
 					<span className="footer-sep" />
-					<span className="footer-version">Phiên bản v2.1.8</span>
+					<span className="footer-version">Phiên bản v2.1.9</span>
 
 					{/* <span className="footer-sep" /> */}
 					{/* <button

@@ -1092,7 +1092,12 @@ function MenuVisibilityPanel({ onToast, onAuthError }) {
   );
 }
 
-export default function AdminOperations({ database, onToast, onAuthError }) {
+export default function AdminOperations({
+  database,
+  showDatabase = true,
+  onToast,
+  onAuthError
+}) {
   const [tab, setTab] = useState('tables');
 
   const tabs = [
@@ -1100,8 +1105,9 @@ export default function AdminOperations({ database, onToast, onAuthError }) {
     { key: 'promos', label: 'Khuyến mãi' },
     { key: 'menu', label: 'Món hiển thị' },
     { key: 'bank', label: 'Ngân hàng · VietQR' },
-    { key: 'database', label: 'Cơ sở dữ liệu' }
+    ...(showDatabase ? [{ key: 'database', label: 'Cơ sở dữ liệu' }] : [])
   ];
+  const activeTab = tabs.some((item) => item.key === tab) ? tab : 'tables';
 
   return (
     <section className="panel ops-panel">
@@ -1115,8 +1121,8 @@ export default function AdminOperations({ database, onToast, onAuthError }) {
               key={item.key}
               type="button"
               role="tab"
-              aria-selected={tab === item.key}
-              className={`ops-tab ${tab === item.key ? 'is-active' : ''}`}
+              aria-selected={activeTab === item.key}
+              className={`ops-tab ${activeTab === item.key ? 'is-active' : ''}`}
               onClick={() => setTab(item.key)}
             >
               {item.label}
@@ -1125,13 +1131,13 @@ export default function AdminOperations({ database, onToast, onAuthError }) {
         </div>
       </div>
 
-      {tab === 'tables' ? <TablesPanel onToast={onToast} onAuthError={onAuthError} /> : null}
-      {tab === 'promos' ? <PromosPanel onToast={onToast} onAuthError={onAuthError} /> : null}
-      {tab === 'menu' ? (
+      {activeTab === 'tables' ? <TablesPanel onToast={onToast} onAuthError={onAuthError} /> : null}
+      {activeTab === 'promos' ? <PromosPanel onToast={onToast} onAuthError={onAuthError} /> : null}
+      {activeTab === 'menu' ? (
         <MenuVisibilityPanel onToast={onToast} onAuthError={onAuthError} />
       ) : null}
-      {tab === 'bank' ? <BankPanel onToast={onToast} onAuthError={onAuthError} /> : null}
-      {tab === 'database' ? <DatabasePanel database={database} /> : null}
+      {activeTab === 'bank' ? <BankPanel onToast={onToast} onAuthError={onAuthError} /> : null}
+      {activeTab === 'database' && showDatabase ? <DatabasePanel database={database} /> : null}
     </section>
   );
 }

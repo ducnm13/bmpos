@@ -177,7 +177,8 @@ export function isShopQrVisible(template, copy = "customer") {
 }
 
 export const SAMPLE_RECEIPT_INVOICE = {
-	code: "BM0001",
+	code: "1150-17-BM0001",
+	localCode: "BM0001",
 	kiotvietCode: "1150-17",
 	createdAt: new Date().toISOString(),
 	cashierName: "Thu ngân",

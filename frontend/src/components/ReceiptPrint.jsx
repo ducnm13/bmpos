@@ -202,7 +202,7 @@ export function Receipt({ invoice, copy, template }) {
 				</div>
 				{tpl.showKiotVietCode &&
 				invoice.kiotvietCode &&
-				invoice.kiotvietCode !== invoice.code ? (
+				!String(invoice.code || "").includes(invoice.kiotvietCode) ? (
 					<div className="r-meta-row">
 						<span>KiotViet</span>
 						<strong>{invoice.kiotvietCode}</strong>

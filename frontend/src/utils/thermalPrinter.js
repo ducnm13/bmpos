@@ -11,11 +11,11 @@ const PRINT_STYLE_ID = 'bm-thermal-capture-style';
 export const PRINT_WIDTH_DOTS = 576;
 export const RASTER_MAX_ROWS_PER_BAND = 128;
 /** Lề trên/dưới (mm) của mỗi liên in; đẩy thêm 3 dòng trước khi cắt. */
-export const RECEIPT_TOP_MARGIN_MM = 5;
-export const RECEIPT_BOTTOM_MARGIN_MM = 10;
+export const RECEIPT_TOP_MARGIN_MM = 7;
+export const RECEIPT_BOTTOM_MARGIN_MM = 13;
 const RECEIPT_FEED_LINES = 3;
-// Lề trên/dưới 5mm + lề trái/phải 2mm để chữ không dính mép giấy và dao cắt không cắt vào nội dung.
-// Lề dưới tăng lên 10mm để chừa khoảng trống trước đường cắt liên.
+// Lề trên/dưới 7mm + lề trái/phải 2mm để chữ không dính mép giấy và dao cắt không cắt vào nội dung.
+// Lề dưới 13mm để chừa khoảng trống trước đường cắt liên.
 const RECEIPT_CAPTURE_PADDING = `${RECEIPT_TOP_MARGIN_MM}mm 2mm ${RECEIPT_BOTTOM_MARGIN_MM}mm`;
 // Tránh chờ font mạng quá lâu và chỉ chờ một lần cho các lần in sau.
 let fontsWaitPromise = null;
